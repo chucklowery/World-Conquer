@@ -315,6 +315,33 @@ UI track (UI-B to UI-E) is delivered inside this milestone. Decisions:
       burn, scorch and set fires; harvester and base vehicle redrawn to
       read apart; larger rifleman; house colour as trim; cameos framed
       alike with a name strip (`test-art.js` checks all of these).
+      Third pass: fires are layered flames with smoke (a single glow
+      shade drew as a white dot); damaged parts scorch to the dark end of
+      their own colour and only a third char black; barracks are two
+      arched huts, the factory has a glazed sawtooth roof, refinery silos
+      are open vats of crystal, the yard's tower crane turns a full circle
+      (its jib vanished for half the turn), the harvester's load heaps
+      above the rim; building cameos face south without the pad, as on the
+      map, over a blueprint grid, with the object's shadow on the plate.
+      Fourth pass: build-ups deck over their open bays frame by frame;
+      the yard's crane is hazard yellow; the rifle squad cameo shows three
+      riflemen; structure cameos carry a net power badge (bdata.cpp POWER
+      minus DRAIN, green supply, amber drain); empty build slots are
+      hatched; explosions have a flash ring, a smooth fireball and grey
+      smoke puffs (no per-pixel speckle at 2x), flames shade yellow to
+      red, and shells and missiles leave tracers.
+      Fifth pass (checked in a mock scene at game scale): cameos fit the
+      building beside or below the power badge, never under it; the
+      harvester carries house colour on its hopper sides and cab roof; the
+      yard's roof is a pair of hatches in a hazard frame with building
+      stock on the pad; the refinery heaps crystal on its unloading pad
+      and lights its vats while siphoning; the damaged factory door no
+      longer leaves a black bar across the opening.
+      Sixth pass: the mobile base vehicle's deck panel carries house
+      colour; the harvester's scoop frames throw crystal chips and dust,
+      different at each stage; READY and HOLD are solid teal and amber
+      tags with dark letters, checked against where sidebar.cpp draws them
+      over the cameo.
 - [x] **Command interface.** Sidebar plates, buttons with pictograms,
       power gauge and drain marker, build clock, READY/HOLD tags, scroll
       arrows, tabs, radar housing and placement grid (`art/ui.js`); all 178

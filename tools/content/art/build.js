@@ -35,7 +35,17 @@ function hash(n){n=(n^61)^(n>>>16);n=n+(n<<3);n^=n>>>4;n=Math.imul(n,0x27d4eb2d)
 // read as hurt, so this always: burns at least half of the parts that are
 // not house colour (two at the least), lays scorch marks and a hole on the
 // two largest roofs, and sets two or three fires (flicker by frame). The pad
-// (first part) stays.
+// (first part) stays. A third of the burnt parts char black; the rest scorch
+// to the dark end of their own ramp, so the building stays recognisable.
+const {rampLength}=require("./palette.js");
+function scorch(mat){
+  if(mat.ramp==="house"||mat.fixed!==undefined)return m.M.burnt;
+  const len=rampLength(mat.ramp);
+  return {ramp:mat.ramp,lo:Math.min(len-3,Math.round(len*0.55)),hi:len-1};
+}
+// A part's roof: its own hint (arched or sloped roofs, models.js; false for
+// a top that is covered or too narrow) or the top of a box.
+const roofOf=p=>p.roof!==undefined?p.roof||null:p.shape==="box"?{min:p.min,max:p.max}:null;
 function damaged(parts,seed,flicker=0){
   const M=m.M;
   const candidates=[];
@@ -44,11 +54,13 @@ function damaged(parts,seed,flicker=0){
   for(let i=1;i<parts.length;i++)if(parts[i].detail&&hash(seed*41+i)<0.5)candidates.push(-i);
   const main=candidates.filter(i=>i>0);
   const ranked=main.slice().sort((a,b)=>hash(seed*31+a)-hash(seed*31+b));
-  const burn=new Set([...ranked.slice(0,Math.max(2,Math.ceil(main.length/2))),...candidates.filter(i=>i<0).map(i=>-i)]);
-  const out=parts.map((p,i)=>burn.has(i)?{...p,mat:M.burnt}:p);
-  // Largest roofs: box parts by top area.
+  const chosen=ranked.slice(0,Math.max(2,Math.ceil(main.length/2)));
+  const black=new Set(chosen.slice(0,Math.max(1,Math.round(chosen.length/3))));
+  const burn=new Set([...chosen,...candidates.filter(i=>i<0).map(i=>-i)]);
+  const out=parts.map((p,i)=>burn.has(i)?{...p,mat:black.has(i)?M.burnt:scorch(p.mat)}:p);
+  // Largest roofs by top area.
   const roofs=[];
-  for(let i=1;i<parts.length;i++){const p=parts[i];if(!p.detail&&p.shape==="box"&&!p.mat.glow&&p.max[2]>1.5)roofs.push(p);}
+  for(let i=1;i<parts.length;i++){const p=parts[i],r=roofOf(p);if(r&&!p.detail&&!p.mat.glow&&r.max[2]>1.5)roofs.push(r);}
   roofs.sort((a,b)=>(b.max[0]-b.min[0])*(b.max[1]-b.min[1])-(a.max[0]-a.min[0])*(a.max[1]-a.min[1]));
   const decals=[],fires=[];
   roofs.slice(0,2).forEach((p,r)=>{
@@ -61,7 +73,10 @@ function damaged(parts,seed,flicker=0){
     decals.push(m.box([Math.max(p.min[0],hx-hw),Math.max(p.min[1],hy-hh),z],[Math.min(p.max[0],hx+hw),Math.min(p.max[1],hy+hh),z+0.35],{ramp:"dark",lo:15,hi:17}));
     for(let k=0;k<(r===0?2:1);k++){
       const [fx,fy]=at(3+k);
-      fires.push(m.sphere([fx,fy,z+1],1.1+((flicker+k+r)%3)*0.45,M.fire,{noShadow:true}));
+      // Sized to the roof; small roofs (the guard tower) get no smoke, which
+      // would rise out of the frame.
+      const d=Math.max(w,h);
+      fires.push(...m.flame([fx,fy,z],Math.min(1.9,0.1*d+0.6)+((flicker+k+r)%3)*0.2,{smoke:d>=12}));
     }
   });
   return out.concat(decals,fires);
@@ -69,9 +84,9 @@ function damaged(parts,seed,flicker=0){
 // Clip a model to z <= h (build-up animation). Every part the cut goes
 // through is marked so its cut face renders as an open interior crossed by
 // girders (render.js cap) instead of a finished roof.
-function clip(parts,h){
+function clip(parts,h,fill=0){
   const out=[];
-  const cap={z:h};
+  const cap={z:h,fill};
   for(const p of parts){
     if(p.shape==="box"){
       if(p.min[2]>=h)continue;
@@ -89,7 +104,10 @@ function clip(parts,h){
 // rising mass and a house-coloured walkway round it at the cut.
 function scaffold(parts,z){
   let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
-  for(const p of parts.slice(1))if(p.shape==="box"&&!p.detail){x0=Math.min(x0,p.min[0]);y0=Math.min(y0,p.min[1]);x1=Math.max(x1,p.max[0]);y1=Math.max(y1,p.max[1]);}
+  for(const p of parts.slice(1)){
+    const b=p.detail?null:p.shape==="box"?[p.min,p.max]:p.shape==="poly"?p.bounds:null;
+    if(b){x0=Math.min(x0,b[0][0]);y0=Math.min(y0,b[0][1]);x1=Math.max(x1,b[1][0]);y1=Math.max(y1,b[1][1]);}
+  }
   if(!isFinite(x0))return [];
   const out=[];
   const top=z+1.2;
@@ -129,7 +147,7 @@ function turretVehicle(body,turret,size=32,scale=1){
 function harvesterFrames(scale=1){
   const frames=[];
   for(let k=0;k<32;k++)frames.push(unitFrame(m.harvester(0),32,k,{},scale));
-  for(let d=0;d<9;d++)for(let st=0;st<4;st++)frames.push(unitFrame(m.harvester(st),32,(d*4)%32,{},scale));
+  for(let d=0;d<9;d++)for(let st=0;st<4;st++)frames.push(unitFrame(m.harvester(st,true),32,(d*4)%32,{},scale));
   return frames;
 }
 // Rifle infantry: the MiniGunnerDos table (idata.cpp:63-98); frame =
@@ -180,7 +198,7 @@ function structureFrames(w,h,normal,count,scale=1){
 // the finished building (the engine then switches to the normal frames).
 function buildup(w,h,model,count=16,scale=1){
   const frames=[],W=w*scale,H=h*scale;
-  const top=Math.max(...model.filter(p=>!p.detail).map(p=>p.shape==="box"?p.max[2]:p.shape==="cyl"?((p.axis||"z")==="z"?p.hi:p.c[2]+p.r):p.shape==="sphere"?p.c[2]+p.r:20));
+  const top=Math.max(...model.filter(p=>!p.detail).map(p=>p.shape==="box"?p.max[2]:p.shape==="cyl"?((p.axis||"z")==="z"?p.hi:p.c[2]+p.r):p.shape==="sphere"?p.c[2]+p.r:p.bounds?p.bounds[1][2]:20));
   const pad=model[0];
   const ground=2,rise=count-1-ground;
   for(let f=0;f<count;f++){
@@ -192,7 +210,8 @@ function buildup(w,h,model,count=16,scale=1){
       if(f===1)parts=parts.concat(clip(model.slice(1),1.2));
     }else{
       const z=Math.max(1.2,top*(f-ground+1)/(rise+1));
-      parts=[pad,...clip(model.slice(1),z),...scaffold(model,z)];
+      // Decking closes over the open bays as the walls rise.
+      parts=[pad,...clip(model.slice(1),z,0.85*(f-ground)/rise),...scaffold(model,z)];
     }
     frames.push(frame(W,H,render(parts,{width:W,height:H,origin:[W/2,H/2],scale})));
   }
@@ -203,8 +222,18 @@ function buildup(w,h,model,count=16,scale=1){
 // angle, over a name strip. The engine draws READY / HOLD 8 px above the
 // bottom edge "now that icons have names on them" (sidebar.cpp:2009-2037),
 // so the bottom rows are the name strip.
+// Structures (structure: true) are shown as they stand on the map: facing
+// south, without the concrete pad, over a faint blueprint grid, so they fill
+// the picture and the left column reads as buildings at a glance. Units turn
+// to a three-quarter view. The object's shadow falls on the plate.
 const CAMEO_W=64,CAMEO_H=48,STRIP=9;
-function cameo(parts,label,{k=28,maxScale=3.2,scale:sc=1}={}){
+// power: the structure's net power (bdata.cpp POWER minus DRAIN), shown as
+// a badge in the top-right corner: green for a supply, amber for a drain.
+function cameo(parts,label,{k,maxScale=3.2,scale:sc=1,structure=false,power}={}){
+  // The pad is a low slab as the first part (models.js pad); the guard tower
+  // has none.
+  if(structure&&parts[0].shape==="box"&&parts[0].max[2]<=1)parts=parts.slice(1);
+  k??=structure?0:28;
   const {rampIndex}=require("./palette.js");
   const ui=require("./ui.js");
   const W=CAMEO_W,H=CAMEO_H;
@@ -213,16 +242,25 @@ function cameo(parts,label,{k=28,maxScale=3.2,scale:sc=1}={}){
   let x0=P,y0=P,x1=-1,y1=-1;
   for(let y=0;y<P;y++)for(let x=0;x<P;x++)if(probe[y*P+x]&&probe[y*P+x]!==4){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
   const areaW=W-6,areaH=H-STRIP-5;
-  const scale=Math.min(maxScale,areaW/(x1-x0+1),areaH/(y1-y0+1));
-  const cx=(x0+x1+1)/2-P/2,cy=(y0+y1+1)/2-P/2;
-  const origin=[W/2-cx*scale,2+areaH/2+1-cy*scale];
+  // The power badge (top right) is laid out first; the object is then fitted
+  // beside it or below it, whichever leaves it larger, so the badge never
+  // hides part of the building.
+  let badgeWord=null,badgeW=0;
+  if(power!==undefined){badgeWord=(power>0?"+":"-")+Math.abs(power);badgeW=ui.textWidth(badgeWord)+ui.BOLT_W+5;}
+  const boxes=[{x:3,y:3,w:areaW,h:areaH}];
+  if(badgeWord)boxes.splice(0,1,{x:3,y:3,w:W-2-badgeW-4,h:areaH},{x:3,y:12,w:areaW,h:areaH-9});
+  const ow=x1-x0+1,oh=y1-y0+1;
+  const fit=boxes.map(b=>({b,s:Math.min(maxScale,b.w/ow,b.h/oh)})).sort((a,b)=>b.s-a.s)[0];
+  const scale=fit.s,cx=(x0+x1+1)/2-P/2,cy=(y0+y1+1)/2-P/2;
+  const origin=[fit.b.x+fit.b.w/2-cx*scale,fit.b.y+fit.b.h/2-cy*scale];
   // The HD version (sc 2) renders the object at sc times the pixels; plate,
   // bevel and name strip are the 1x ones, each pixel sc x sc.
   const SW=W*sc,SH=H*sc;
-  const art=render(parts,{width:SW,height:SH,origin:[origin[0]*sc,origin[1]*sc],heading:frameHeading(k),scale:scale*sc,groundShadow:false,samples:3});
+  const art=render(parts,{width:SW,height:SH,origin:[origin[0]*sc,origin[1]*sc],heading:frameHeading(k),scale:scale*sc,samples:3});
   const stripTop=H-STRIP-1;
   const plateAt=(x,y)=>{
     let bg=rampIndex("steel",13-Math.round(y/H*2));
+    if(structure&&y>1&&y<stripTop-1&&x>1&&x<W-2&&(x%6===2||y%6===2))bg=rampIndex("steel",12);
     if(y>=stripTop)bg=rampIndex("steel",15);
     if(y===stripTop)bg=rampIndex("steel",10);
     if(x===0||y===0)bg=rampIndex("steel",6);
@@ -230,16 +268,24 @@ function cameo(parts,label,{k=28,maxScale=3.2,scale:sc=1}={}){
     return bg;
   };
   const f=frame(W,H,Array.from({length:W*H},(_,i)=>plateAt(i%W,Math.floor(i/W))));
+  let badge=null;
   if(label){
     const tw=ui.textWidth(label);
     if(tw>W-4)throw Error("Cameo label too wide: "+label);
     ui.text(f,label,Math.floor((W-tw)/2),stripTop+2,rampIndex("steel",1));
   }
+  if(badgeWord){
+    const word=badgeWord,c=power>0?rampIndex("grass",0):rampIndex("fire",3);
+    const bw=badgeW,bx=W-2-bw,by=2;
+    for(let y=by;y<by+9;y++)for(let x=bx;x<bx+bw;x++)f.pixels[y*W+x]=(y===by||y===by+8||x===bx||x===bx+bw-1)?rampIndex("steel",10):rampIndex("steel",15);
+    ui.bolt(f,bx+2,by+2,c);ui.text(f,word,bx+3+ui.BOLT_W,by+2,c);
+    badge={x0:bx,y0:by,x1:bx+bw,y1:by+9};
+  }
   const px=new Array(SW*SH);
   for(let y=0;y<SH;y++)for(let x=0;x<SW;x++){
     const X=Math.floor(x/sc),Y=Math.floor(y/sc),i=y*SW+x;
-    const inner=Y<stripTop;
-    px[i]=inner&&art[i]&&art[i]!==4?art[i]:f.pixels[Y*W+X];
+    const inner=Y<stripTop&&!(badge&&X>=badge.x0&&X<badge.x1&&Y>=badge.y0&&Y<badge.y1);
+    px[i]=inner&&art[i]===4?rampIndex("dark",14):inner&&art[i]?art[i]:f.pixels[Y*W+X];
   }
   return [frame(SW,SH,px)];
 }
@@ -264,7 +310,7 @@ function rosterFrames(scale=1){
     if(i<6)return m.refinery({lights:i});
     if(i<12)return m.refinery({lights:i,full:true});
     if(i<19)return m.refinery({lights:i,dump:(i-12)/6});
-    if(i<24)return m.refinery({lights:i,dump:1-((i-19)%2)*0.15});
+    if(i<24)return m.refinery({lights:i,dump:1-((i-19)%2)*0.15,siphon:(i-19)/4});
     return m.refinery({lights:i,dump:1-(i-24)/5});
   },30,scale);
   // Barracks: idle/active 0-9 (bdata.cpp:3790-3791).
@@ -275,7 +321,9 @@ function rosterFrames(scale=1){
   // 674-683): Door_Stage 0..9, +10 when damaged.
   const door=[],DW=72*scale,DH=48*scale,dopts={width:DW,height:DH,origin:[DW/2,DH/2],scale};
   for(let d=0;d<10;d++)door.push(frame(DW,DH,render(m.factory({open:d/9,doorOnly:true}),dopts)));
-  for(let d=0;d<10;d++)door.push(frame(DW,DH,render(damaged([m.box([0,0,0],[0,0,0],m.M.concDk),...m.factory({open:d/9,doorOnly:true})],5,d),dopts)));
+  // Damaged door: scorched, streaked black. No roof decals or fires: they
+  // sat on the door's top edge and floated across the opening as it rose.
+  for(let d=0;d<10;d++)door.push(frame(DW,DH,render(m.factory({open:d/9,doorOnly:true,damaged:true}),dopts)));
   out["WEAP2.SHP"]=door;
   // Guard tower: 0 normal, 1 damaged.
   out["GTWR.SHP"]=structureFrames(24,24,()=>m.guardTower(),1,scale);
@@ -292,19 +340,24 @@ function rosterFrames(scale=1){
 // the .TEM or .SHP variant; both are written). Labels are the authored names
 // (shell.html roster guide), shortened only where the strip is too narrow.
 function cameoFrames(scale=1){
-  const tankB=m.tankBody(),tankT=m.tankTurret(),c=(p,l)=>cameo(p,l,{scale});
+  const tankB=m.tankBody(),tankT=m.tankTurret(),c=(p,l)=>cameo(p,l,{scale}),b=(p,l,power)=>cameo(p,l,{scale,structure:true,power});
   return {
-    NUKE:c(m.powerPlant({phase:1}),"POWER PLANT"),
-    PROC:c(m.refinery(),"REFINERY"),
-    PYLE:c(m.barracks({wave:2}),"BARRACKS"),
-    WEAP:c(m.factory({open:0}),"VEHICLE FACTORY"),
-    GTWR:c(m.guardTower(),"GUARD TOWER"),
-    FACT:c(m.constructionYard(),"CONST YARD"),
+    // Net power from tiberiandawn/bdata.cpp (POWER - DRAIN): power plant
+    // 100-0, refinery 10-40, barracks 0-20, factory 0-30, guard tower
+    // 0-10, construction yard 30-15.
+    NUKE:b(m.powerPlant({phase:1}),"POWER PLANT",100),
+    PROC:b(m.refinery(),"REFINERY",-30),
+    PYLE:b(m.barracks({wave:2}),"BARRACKS",-20),
+    WEAP:b(m.factory({open:0}),"VEHICLE FACTORY",-30),
+    GTWR:b(m.guardTower(),"GUARD TOWER",-10),
+    FACT:b(m.constructionYard(),"CONST YARD",15),
     HARV:c(m.harvester(0),"HARVESTER"),
     JEEP:c(m.jeepBody().concat(m.jeepTurret()),"SCOUT CAR"),
     MTNK:c(tankB.concat(tankT),"BATTLE TANK"),
     MCV:c(m.mcv(),"MOBILE BASE"),
-    E1:c(m.rifleman({aim:true}),"RIFLE SQUAD"),
+    // "Rifle Squad" (the authored name, boot-pack.js TXT_E1): a lead
+    // rifleman aiming with two more behind him.
+    E1:c([...m.rifleman({aim:true}),...m.moved(m.rifleman({}),[-4.2,4.5,0]),...m.moved(m.rifleman({}),[4.2,4.5,0])],"RIFLE SQUAD"),
   };
 }
 function files(){

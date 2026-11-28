@@ -79,7 +79,16 @@ console.log("PASS: "+Object.keys(roster).length+" roster files meet the engine f
   const structures={FACT:[m.constructionYard(),72,48],NUKE:[m.powerPlant(),48,48],PROC:[m.refinery(),72,72],
     PYLE:[m.barracks(),48,48],WEAP:[m.factory(),72,72],GTWR:[m.guardTower(),24,24]};
   for(const [n,[parts,w,h]] of Object.entries(structures))assert.equal(overflow(parts,w,h),0,n+" reaches past its frame");
-  const vehicles={MTNK:[m.tankBody(),m.tankTurret()],JEEP:[m.jeepBody(),m.jeepTurret()],HARV:[m.harvester(0),m.harvester(3)],MCV:[m.mcv()]};
+  // Damaged frames too (fires and smoke rise above the roofs), and the fires
+  // show more than one flame colour (a single glow shade draws as a white dot).
+  {const {damaged}=require("./build.js"),{rampIndex}=require("./palette.js");
+    const flame=new Set([2,4,6].map(i=>rampIndex("fire",i)));
+    for(const [n,[parts,w,h]] of Object.entries(structures))for(let fl=0;fl<3;fl++){
+      assert.equal(overflow(damaged(parts,w+h,fl),w,h),0,n+" damaged frame "+fl+" reaches past its frame");
+      const px=roster[n+".SHP"][roster[n+".SHP"].length/2].pixels;
+      assert.ok(new Set(px.filter(v=>flame.has(v))).size>=2,n+" damaged frame has no layered fire");
+    }}
+  const vehicles={MTNK:[m.tankBody(),m.tankTurret()],JEEP:[m.jeepBody(),m.jeepTurret()],HARV:[m.harvester(0),...[0,1,2,3].map(st=>m.harvester(st,true))],MCV:[m.mcv()]};
   for(const [n,models] of Object.entries(vehicles))for(const parts of models)for(let k=0;k<32;k+=2)
     assert.equal(overflow(parts,32,32,{heading:frameHeading(k)}),0,n+" reaches past its frame at heading "+k);
   for(const pose of [{},{walk:0.25},{aim:true,flash:true},{prone:true,crawl:0.5},{fall:1},{wave:1}])for(let f=0;f<8;f++)
@@ -100,6 +109,13 @@ console.log("PASS: "+Object.keys(roster).length+" roster files meet the engine f
     assert.ok(lit>20,name+" has no name strip");
   }
   assert.throws(()=>cameo(m.guardTower(),"MUCH TOO LONG A NAME HERE"),/too wide/);
+  // Structure cameos carry a power badge: green for a supply, amber for a
+  // drain (bdata.cpp POWER - DRAIN).
+  for(const [n,supply] of [["NUKE",1],["FACT",1],["PROC",0],["PYLE",0],["WEAP",0],["GTWR",0]]){
+    const f=roster[n+"ICNH.SHP"][0],c=supply?rampIndex("grass",0):rampIndex("fire",3);
+    let lit=0;for(let y=2;y<11;y++)for(let x=30;x<64;x++)if(f.pixels[y*64+x]===c)lit++;
+    assert.ok(lit>=8,n+" cameo has no "+(supply?"supply":"drain")+" badge");
+  }
   // The same at 2x, with the fine detail the HD sheets add.
   for(const [n,[parts,w,h]] of Object.entries(structures))assert.equal(overflow(parts,w*2,h*2,{scale:2}),0,n+" HD reaches past its frame");
   for(const [n,models] of Object.entries(vehicles))for(const parts of models)for(let k=0;k<32;k+=4)
