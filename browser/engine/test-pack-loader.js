@@ -48,6 +48,29 @@ async function main(){
     { headers: { "x-wc-sha256": "0".repeat(64) } }));
   await assert.rejects(api.load(fs, "data", noNetwork, null, { crypto: countingCrypto, caches }), /SHA-256 mismatch/,
     "a header that does not match the manifest is not trusted");
+  // Several files: all are written, identical ones (same SHA-256 and size)
+  // are fetched once, and a failure in any one rejects the whole load with
+  // nothing written.
+  {
+    const other = new TextEncoder().encode("another file, larger than the first");
+    const otherDigest = require("node:crypto").createHash("sha256").update(other).digest("hex");
+    const many = {schema:1,packVersion:"m1-many",files:[entry,{path:"TEMPERAT.MIX",bytes:other.length,sha256:otherDigest},
+      {path:"TEMPICNH.MIX",bytes:other.length,sha256:otherDigest},{path:"SOUNDS.MIX",bytes:bytes.length,sha256:digest}]};
+    const got = [];
+    const body = url => url.endsWith("TEMPERAT.MIX")||url.endsWith("TEMPICNH.MIX") ? other : bytes;
+    written.clear();
+    const progress = [];
+    await api.load(fs, "data", async url => { if (url.endsWith("pack.json")) return response(many); got.push(url); return response(body(url)); },
+      (done, total) => progress.push([done, total]), { crypto: webcrypto });
+    assert.deepEqual([...written.keys()].sort(), ["/game/CONQUER.MIX","/game/SOUNDS.MIX","/game/TEMPERAT.MIX","/game/TEMPICNH.MIX"]);
+    assert.deepEqual(written.get("/game/TEMPICNH.MIX"), Buffer.from(other));
+    assert.equal(got.length, 2, "identical files are fetched once");
+    assert.deepEqual(progress[progress.length-1], [4, 4]);
+    written.clear();
+    await assert.rejects(api.load(fs, "data", async url => url.endsWith("pack.json") ? response(many) :
+      url.endsWith("CONQUER.MIX") ? response([], false) : response(body(url)), null, { crypto: webcrypto }), /missing: CONQUER/);
+    assert.equal(written.size, 0, "nothing is written when a file fails");
+  }
   console.log("pack loader tests passed");
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

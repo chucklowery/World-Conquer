@@ -7,6 +7,9 @@
   "use strict";
   const shaPattern = /^[0-9a-f]{64}$/i;
   const VERIFIED_HEADER = "x-wc-sha256";
+  // Files fetched at once (the play site serves HTTP/2; browsers allow six
+  // HTTP/1.1 connections per host).
+  const PARALLEL = 6;
   const namePattern = /^[A-Z0-9_.-]+$/;
   const disc = new Set(["gdi", "nod", "covertops"]);
   function pathValid(value) {
@@ -57,20 +60,45 @@
       try { cache = await cacheApi.open("world-conquer-pack-" + manifest.packVersion); }
       catch (_) { cache = null; }
     }
-    // Fetch and verify all files before writing into MEMFS.
-    const staged = [];
-    for (let index = 0; index < manifest.files.length; index++) {
+    // Fetch and verify all files before writing into MEMFS. Files are fetched
+    // a few at a time, largest first, and each is hashed and cached as soon as
+    // it arrives, while the others are still downloading. One file after
+    // another (fetch, hash, cache, next) left the link idle during every hash
+    // and Cache Storage write, which cost seconds on a first visit (Firefox
+    // went over the M4 time-to-menu budget, run 46177269070).
+    const staged = new Array(manifest.files.length);
+    // Files with the same content (the theater archives TEMPERAT.MIX and
+    // TEMPICNH.MIX are identical) are fetched, hashed and cached once.
+    const byContent = new Map();
+    async function one(index) {
+      const file = manifest.files[index];
+      const key = file.sha256.toLowerCase() + ":" + file.bytes;
+      if (byContent.has(key)) {
+        const bytes = await byContent.get(key);
+        staged[index] = { path: file.path, bytes };
+        return;
+      }
+      let settle;
+      byContent.set(key, new Promise((resolve, reject) => { settle = { resolve, reject }; }));
+      byContent.get(key).catch(() => {});
+      try {
+        settle.resolve(await fetchOne(index));
+      } catch (error) {
+        settle.reject(error);
+        throw error;
+      }
+      staged[index] = { path: file.path, bytes: await byContent.get(key) };
+    }
+    async function fetchOne(index) {
       const file = manifest.files[index];
       const url = baseUrl + "/game/" + file.path.split("/").map(encodeURIComponent).join("/");
       let raw = null;
-      let fromCache = false;
       let trusted = false;
       if (cache) {
         try {
           const cached = await cache.match(url);
           if (cached) {
             raw = await cached.arrayBuffer();
-            fromCache = true;
             // M4: an entry this loader stored after verifying it carries the
             // SHA-256 it was verified against. If that matches the manifest it
             // is not hashed again (re-hashing ~76 MB was most of a repeat
@@ -78,7 +106,7 @@
             const stored = cached.headers && cached.headers.get && cached.headers.get(VERIFIED_HEADER);
             trusted = !!stored && stored.toLowerCase() === file.sha256.toLowerCase();
           }
-        } catch (_) { raw = null; fromCache = false; trusted = false; }
+        } catch (_) { raw = null; trusted = false; }
       }
       if (!raw) {
         const result = await fetchImpl(url);
@@ -88,15 +116,26 @@
       if (raw.byteLength !== file.bytes) throw Error("Pack size mismatch: " + file.path);
       if (!trusted && (await sha256(raw, cryptoApi)).toLowerCase() !== file.sha256.toLowerCase())
         throw Error("Pack SHA-256 mismatch: " + file.path);
-      staged.push({ path: file.path, bytes: new Uint8Array(raw) });
       if (cache && !trusted && typeof Response !== "undefined") {
         // Store (or upgrade an older entry) with the hash it was verified against.
         try {
           await cache.put(url, new Response(raw, { headers: { [VERIFIED_HEADER]: file.sha256.toLowerCase() } }));
         } catch (_) { /* private mode */ }
       }
-      if (onProgress) onProgress(index + 1, manifest.files.length, file.path);
+      return new Uint8Array(raw);
     }
+    const order = manifest.files.map((f, i) => i).sort((a, b) => manifest.files[b].bytes - manifest.files[a].bytes);
+    let next = 0, done = 0;
+    async function worker() {
+      while (next < order.length) {
+        const index = order[next++];
+        await one(index);
+        done++;
+        if (onProgress) onProgress(done, manifest.files.length, manifest.files[index].path);
+      }
+    }
+    const lanes = Math.max(1, Math.min(PARALLEL, order.length));
+    await Promise.all(Array.from({ length: lanes }, worker));
     mkdir(fs, "/game");
     for (const entry of staged) {
       const parts = entry.path.split("/");

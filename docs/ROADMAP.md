@@ -286,6 +286,18 @@ The Debug build before it measured 9.16 MB, 0 B, 8.0 s and 2.8 s
 Chromium, Firefox and WebKit, and a repeat visit to the published site
 starts from cache.
 
+*Regression, 2026-11-28:* after the HD sheets (first visit 8.74 MB), the
+strict budget run failed on Firefox's first-visit time to the menu, 8.7 s
+against 8.0 s ([run 46177269070](https://github.com/chucklowery/World-Conquer/actions/runs/46177269070);
+Chromium 6.8 s, WebKit 7.5 s). The pack loader fetched, hashed and cached
+its files one after another, leaving the link idle during each hash and
+Cache Storage write of the ~78 MB unpacked. It now fetches six at a time,
+largest first, verifying and caching each as it arrives, and fetches
+identical files (TEMPERAT.MIX and TEMPICNH.MIX) once. Measured on the
+built pack in Chromium through the same 20 Mbps / 40 ms pacing: pack load
+on a first visit 3.3-4.3 s before, 2.2 s after; repeat visit 0.2 s both.
+The live-site run after the merge is the evidence for Firefox.
+
 Evidence: 2026-11-26 · `b692f750f9893f72dae1da7762b527b26b0bc7ac` · [browser CI](https://github.com/chucklowery/World-Conquer/actions/runs/45750338236), [site budget](https://github.com/chucklowery/World-Conquer/actions/runs/45757910056) · Playwright 1.56.1 Chromium, Firefox, WebKit · strict budget run on the live site passed in all three browsers: first visit 6.27-6.28 MB and 4.7-5.4 s to the menu, repeat visit 0 B (all from cache) and 0.8-1.6 s; browser CI green including `browser-reach` (Firefox and WebKit play the strict skirmish), the unsupported-browser check, `ai-match` on three maps and `win-match`. The optional service worker ("Cache it") stays open.
 
 ### M5: Readable vertical slice (4–6 sessions) — CI gate implemented; player gate open
