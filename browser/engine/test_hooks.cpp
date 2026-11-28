@@ -57,6 +57,18 @@ bool Is_Computer_House(HouseClass* house)
 
 void Remove(TechnoClass* object)
 {
+    // Whatever is attached goes first. A harvester unloading at a refinery
+    // is its cargo, in limbo (building.cpp:3903 Is_Something_Attached);
+    // deleting the refinery alone left the harvester orphaned in limbo, where
+    // the house still counts it (UScan, house.cpp:1444) and the hook never
+    // sees it, so the computer could not be defeated (PR #70 win-match, run
+    // 46193467925: harvester docked when the refinery was removed).
+    while (object->Is_Something_Attached()) {
+        FootClass* cargo = object->Detach_Object();
+        if (!cargo)
+            break;
+        Remove(cargo);
+    }
     // As scenario.cpp removes a sabotaged building: off the map and out of
     // the logic list, then deleted. No death, so nothing explodes.
     object->Limbo();
