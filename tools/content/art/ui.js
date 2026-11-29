@@ -171,7 +171,7 @@ function pips(scale=1){
         rect(f,X,0,1,1,0);
         rect(f,X,f.height-1,1,1,0);
       }
-      rect(f,x*scale+1,scale,w*scale-2,1,i===3?accent(0):rampIndex("fire",2));
+      rect(f,x*scale+1,scale-1,w*scale-2,1,i===3?accent(0):rampIndex("fire",2));
     }
     return f;
   });
