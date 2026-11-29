@@ -425,13 +425,18 @@ async function main(){
       await page.waitForTimeout(600);
       if(here.equals(await canvas.screenshot()))throw Error("The game cursor is not drawn (moving the mouse did not change the canvas)");
     }
-    // STOCK_SCENARIO_FULLSCREEN=1: F12 puts the game frame in full screen
-    // (shell.html); the canvas must fill the viewport at the game's aspect
-    // ratio and every click below must land on its game pixel.
+    // STOCK_SCENARIO_FULLSCREEN=1: Alt+Enter puts the game frame in full
+    // screen (shell.html); the canvas must fill the viewport at the game's
+    // aspect ratio and every click below must land on its game pixel. The
+    // key the page tells players to use: in Chrome and Edge, F12 is a
+    // browser shortcut, so its key press does not allow full screen (headless
+    // Chromium has no DevTools shortcut, so F12 passed here while it did
+    // nothing for players). The engine must not see the Enter (the clicks
+    // below would then start from the wrong menu).
     const fullscreen=process.env.STOCK_SCENARIO_FULLSCREEN==="1";
     if(fullscreen){
       await canvas.focus();
-      await page.keyboard.press("F12");
+      await page.keyboard.press("Alt+Enter");
       await page.waitForFunction(()=>(document.fullscreenElement||document.webkitFullscreenElement)?.id==="game-frame",
         null,{timeout:5000});
       await page.waitForTimeout(500);

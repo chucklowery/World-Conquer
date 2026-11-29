@@ -371,7 +371,7 @@ jobs:
         env:
           STOCK_SCENARIO_SKIP_GAMEPLAY: '1'
           STOCK_SCENARIO_WIN: '1'
-          # F12 full screen (shell.html): the match is played in full screen
+          # Alt+Enter full screen (shell.html): the match is played in full screen
           # and every click must land on its game pixel.
           STOCK_SCENARIO_FULLSCREEN: '1'
         run: node browser/engine/check-stock-scenario.js
