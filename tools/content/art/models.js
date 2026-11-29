@@ -182,50 +182,82 @@ function jeepTurret(){
     ...D([box([-0.5,-1,6.5],[0.5,0,7],M.steel),cyl([-1.8,3,0],0.3,6,10,M.steelDk)]),
   ];
 }
-// Harvester (HARV): tracked collector with a ribbed drum across the front,
-// a cab offset to the left and an open hopper heaped with crystal. stage
-// 0-3 turns the drum (the ribs step sideways). House colour is trim only.
-// harvesting: the drum throws crystal chips and dust ahead of it, in a
-// different spray at each stage, so the four scoop frames read as motion.
+// Harvester (HARV): a combine harvester, lifted onto six independent wheels.
+// Front to back: a wide header with a turning reel and a cutter bar, the
+// feeder house, a raised glass cab, an open grain tank heaped with crystal
+// (the unloading auger folded along its left side) and the engine bay.
+// Each wheel hangs on its own trailing arm and shock absorber under a body
+// that rides high, clear of the ground. stage 0-3 turns the reel; with
+// harvesting set, the header throws crystal chips and dust that differ at
+// each stage, so the four scoop frames read as motion. House colour: the cab
+// roof, the header's side plates and a band round the grain tank.
 function harvester(stage=0,harvesting=false){
+  const st=stage%4;
+  // Six wheels: tyre, hub, trailing arm from the body, shock absorber.
+  const WY=[-3.6,1.7,6.6],R=2.1;
+  const wheels=[];
+  for(const wy of WY)for(const sx of [-1,1]){
+    const x0=sx>0?4.7:-6.3,x1=sx>0?6.3:-4.7,arm0=sx>0?3.4:-4.8,arm1=sx>0?4.8:-3.4,dx=sx*4.15;
+    wheels.push(
+      cyl([0,wy,R],R,x0,x1,M.track,"x"),
+      cyl([0,wy,R],0.95,sx>0?x1:x0-0.15,sx>0?x1+0.15:x0,M.steel,"x"),
+      box([arm0,wy-0.45,R-0.35],[arm1,wy+0.45,R+0.45],M.steelDk),
+      cyl([dx,wy+0.95,0],0.4,R+0.3,4.0,M.steel),
+    );
+  }
   const parts=[
-    box([-6.5,-7,0],[-4,8,2.6],M.track),box([4,-7,0],[6.5,8,2.6],M.track),
-    box([-4.5,-6,1.5],[4.5,8,4],M.oliveDk),
-    box([-5,-1,4],[5,8,8.5],M.olive),
-    box([-4,0,8.5],[4,7,9.2],M.crystal),
-    // The load heaps above the rim, so a full harvester reads as carrying
-    // crystal at 1x too.
-    sphere([-1.8,2.2,8.6],2.3,M.crystal),sphere([1.9,3.6,8.5],2.4,M.crystal),sphere([-0.6,5.4,8.4],1.9,M.crystal),
-    box([-5,-1.2,8.5],[5,-0.2,9.4],M.house),
-    // House colour on the hopper sides and cab roof, large enough to tell
-    // whose harvester it is at a glance.
-    box([-5.35,-0.5,4.6],[-5,7.6,7.8],M.house),box([5,-0.5,4.6],[5.35,7.6,7.8],M.house),
-    box([-4.5,-5.4,7.5],[-0.5,-2,8.1],M.house),
-    box([-4.5,-6,4],[-0.5,-2,7.5],M.olive),
-    box([-4.2,-6.3,5.4],[-0.8,-5.8,7],M.glass),
-    box([0.5,-6,4],[4,-3,5.5],M.steelDk),
-    box([-5.5,-8,1.2],[-4.5,-5,2.6],M.steel),box([4.5,-8,1.2],[5.5,-5,2.6],M.steel),
-    cyl([0,-9,1.8],1.7,-5.2,5.2,M.steelDk,"x"),
-    // Detail: crystal chunks in the hopper, hopper ribs, exhaust, lights,
-    // ladder, track links.
+    ...wheels,
+    // Body, riding high (underside at z 3.6, tyres reach 4.2).
+    box([-3.5,-5,3.6],[3.5,8.6,6.6],M.olive),
+    // Feeder house down to the header.
+    box([-1.8,-7.8,1.8],[1.8,-4.8,4.8],M.oliveDk),
+    // Header: floor and cutter bar, back wall, house-coloured side plates.
+    box([-7,-10.4,0.6],[7,-7.8,1.5],M.steelDk),
+    box([-7,-8.4,0.6],[7,-7.8,3.4],{ramp:"olive",lo:0,hi:10}),
+    box([-7.4,-10.6,0.6],[-7,-7.8,3.1],M.house),box([7,-10.6,0.6],[7.4,-7.8,3.1],M.house),
+    cyl([0,-9.3,3.2],0.4,-7,7,M.steel,"x"),
+    // Cab: glass all round under a house-coloured roof.
+    box([-2.6,-5,6.6],[2.6,-1.4,10.5],M.glass),
+    box([-2.9,-5.3,10.5],[2.9,-1.1,11.2],M.house),
+    // Grain tank: walls with a house band, open top heaped with crystal.
+    box([-3.7,-0.9,6.6],[3.7,5.8,9.4],M.olive),
+    box([-3.75,-0.95,8.3],[3.75,5.85,9.1],M.house),
+    box([-3.2,-0.4,8.9],[3.2,5.3,9.5],M.crystal),
+    sphere([-1.4,1.6,9.2],1.9,M.crystal),sphere([1.5,3.2,9.1],2,M.crystal),sphere([-0.4,4.4,9],1.5,M.crystal),
+    // Unloading auger folded along the left of the tank, spout forward.
+    cyl([-4.2,0,9.9],0.55,-1.6,6.8,M.steel,"y"),
+    box([-4.75,-2.3,8.9],[-3.65,-1.3,10.4],M.steelDk),
+    // Engine bay and exhaust stack.
+    box([-3.3,5.8,6.6],[3.3,8.6,8],M.oliveDk),
+    cyl([2.3,6.6,0],0.45,8,9.8,M.steelDk),
+    // Fine detail (HD sheets and cameos): reel arms, cutter-bar teeth, cab
+    // pillars, mirrors and work lights, a beacon, tank ribs, the engine
+    // grille, steps up to the cab.
     ...D([
-      ...[[-3.2,1],[3.2,1.4],[-3.1,5.8],[2.9,6],[0.4,1.2]].map(([x,y])=>sphere([x,y,9.1],0.9,M.crystal)),
-      ...[1.5,3.5,5.5].map(y=>box([-5.3,y,4.5],[5.3,y+0.5,8.5],M.oliveDk)),
-      cyl([3.5,-3.8,0],0.6,5.5,9,M.steelDk),
-      sphere([-3.5,-6.5,6.6],0.5,M.glass),sphere([-1.5,-6.5,6.6],0.5,M.glass),
-      ...ladder(3,8,2.5,8.4),
-      ...[...Array(10).keys()].flatMap(i=>[box([-6.5,-6.8+i*1.5,2.6],[-4,-6.3+i*1.5,2.9],M.steelDk),box([4,-6.8+i*1.5,2.6],[6.5,-6.3+i*1.5,2.9],M.steelDk)]),
+      ...[-6.6,0,6.6].map(x=>box([x-0.2,-9.5,1.4],[x+0.2,-8.4,3.2],M.steelDk)),
+      ...[...Array(14).keys()].map(i=>box([-6.7+i*1.03,-10.7,0.8],[-6.3+i*1.03,-10.4,1.1],M.steel)),
+      ...[[-2.6,-5],[2.3,-5],[-2.6,-1.7],[2.3,-1.7]].map(([x,y])=>box([x,y,6.6],[x+0.3,y+0.3,10.5],M.oliveDk)),
+      box([-3.3,-4.6,9],[-2.7,-4.2,9.8],M.steelDk),box([2.7,-4.6,9],[3.3,-4.2,9.8],M.steelDk),
+      sphere([-1.6,-5.3,10.4],0.4,M.glass),sphere([1.6,-5.3,10.4],0.4,M.glass),
+      sphere([0,-3.2,11.5],0.45,M.light),
+      ...[0.9,2.6,4.3].map(y=>box([-3.8,y,6.8],[3.8,y+0.4,8.3],M.oliveDk)),
+      ...[6.9,7.5].map(z=>box([-2.6,8.6,z],[2.6,8.8,z+0.3],M.steelDk)),
+      ...[4.2,5.3,6.4].map(z=>box([-3.9,-4.4,z],[-3.5,-3.4,z+0.25],M.steelDk)),
     ]),
   ];
-  for(let r=-2;r<=2;r++){const x=r*2.1+(stage%4)*0.52;parts.push(cyl([x,-9,1.8],2.1,x-0.35,x+0.35,M.steel,"x"));}
+  // The reel: four bats round the reel shaft, turned by the stage.
+  for(let k=0;k<4;k++){
+    const a=k*Math.PI/2+st*Math.PI/8;
+    parts.push(cyl([0,-9.3+Math.cos(a)*1.15,3.2+Math.sin(a)*1.15],0.3,-6.8,6.8,M.steel,"x"));
+  }
   if(harvesting){
-    const st=stage%4,f={noShadow:true};
-    // Chips arc up from the drum; dust rolls out low on either side.
+    const f={noShadow:true};
+    // Chips thrown up off the reel; dust rolling out low at the header ends.
     for(let k=0;k<3;k++){
-      const a=(st+k*1.3)/4*Math.PI,x=-3.5+((k*5+st*3)%8);
-      parts.push(sphere([x,-9.8-Math.sin(a)*0.8,2.2+Math.sin(a)*2.4],0.65,M.greenLt,f));
+      const a=(st+k*1.3)/4*Math.PI,x=-4+((k*5+st*3)%9);
+      parts.push(sphere([x,-10.3-Math.sin(a)*0.4,2.2+Math.sin(a)*1.8],0.6,M.greenLt,f));
     }
-    parts.push(sphere([-4.5-st*0.4,-11+st*0.3,1.2],1.3+st*0.35,M.sand,f),sphere([4.5+st*0.4,-11+st*0.3,1.2],1.7-st*0.25,M.sand,f));
+    parts.push(sphere([-6+st*0.3,-10,1],1+st*0.25,M.sand,f),sphere([6-st*0.3,-10,1],1.75-st*0.25,M.sand,f));
   }
   return parts;
 }

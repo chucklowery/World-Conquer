@@ -354,6 +354,12 @@ UI track (UI-B to UI-E) is delivered inside this milestone. Decisions:
       different at each stage; READY and HOLD are solid teal and amber
       tags with dark letters, checked against where sidebar.cpp draws them
       over the cameo.
+      Harvester redesign: a combine harvester (original design, no
+      manufacturer's styling) lifted onto six independent wheels, each on
+      a trailing arm with a shock absorber: a wide header with a turning
+      reel and house-coloured side plates, feeder house, raised glass cab
+      with a house-coloured roof, open grain tank heaped with crystal and
+      a folded unloading auger, engine bay; its cameo faces the viewer.
 - [x] **Command interface.** Sidebar plates, buttons with pictograms,
       power gauge and drain marker, build clock, READY/HOLD tags, scroll
       arrows, tabs, radar housing and placement grid (`art/ui.js`); all 178
