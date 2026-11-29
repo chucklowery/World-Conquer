@@ -152,9 +152,12 @@ async function playMatch(page,{clickGame,screenshot,logText,playerHouse,canvas})
   }
   // Cells around the yard in rings of growing radius, the side facing the
   // map centre first (the classic map spans cells 1-62; centre 31,31).
+  // Out to radius 8 (as far as the view allows): with a cramped start (PR #74
+  // run 46222797834: the base vehicle deployed at its fourth spot, among
+  // rock and crystal) no 3x3 spot was free within radius 5.
   function placementOffsets(cell){
     const sx=Math.sign(31-cell[0])||1,sy=Math.sign(31-cell[1])||1,out=[];
-    for(let r=2;r<=5;r++){
+    for(let r=2;r<=8;r++){
       const ring=[];
       for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++)if(Math.max(Math.abs(dx),Math.abs(dy))===r)ring.push([dx,dy]);
       ring.sort((a,b)=>(b[0]*sx+b[1]*sy)-(a[0]*sx+a[1]*sy));
@@ -184,18 +187,24 @@ async function playMatch(page,{clickGame,screenshot,logText,playerHouse,canvas})
     await clickCameo(name,"Place "+name);           // enters placement mode
     await page.waitForTimeout(500);
     let tried=0;
-    for(const [cx,cy] of placementOffsets(yardCell)){
-      const x=yx+cx*24,y=yy+cy*24;
-      if(x<12||x>468||y<28||y>388)continue;
-      tried++;
-      const at=(await logText()).length;
-      await clickGame(x,y,"Place "+name+" at "+cx+","+cy);
-      if(await waitEvent("\\[browser-event\\] placed name="+name+" house="+playerHouse,1200,at)){
-        step("placed",{object:name,offset:[cx,cy],tried});
-        return;
+    // Two passes: units and the harvester standing on cells also make a spot
+    // illegal, and they move on, so a full ring search is repeated once
+    // after a pause.
+    for(let pass=0;pass<2;pass++){
+      if(pass){step("placement-retry",{object:name,tried});await page.waitForTimeout(15000);}
+      for(const [cx,cy] of placementOffsets(yardCell)){
+        const x=yx+cx*24,y=yy+cy*24;
+        if(x<12||x>468||y<28||y>388)continue;
+        tried++;
+        const at=(await logText()).length;
+        await clickGame(x,y,"Place "+name+" at "+cx+","+cy);
+        if(await waitEvent("\\[browser-event\\] placed name="+name+" house="+playerHouse,1200,at)){
+          step("placed",{object:name,offset:[cx,cy],tried});
+          return;
+        }
       }
     }
-    throw Error("Could not find a legal place for "+name);
+    throw Error("Could not find a legal place for "+name+" ("+tried+" spots tried)");
   }
   const credits=async()=>{const m=lastMatch(await logText(),new RegExp("\\[browser-event\\] credits house="+playerHouse+" value=(\\d+)","g"));return m?Number(m[1]):null;};
 
@@ -509,13 +518,18 @@ async function main(){
     // units/resources), not just loaded. Thresholds come from good runs. A
     // start slot at the map edge leaves much of the view outside the map:
     // run 45551864057 drew a correct battlefield at 8.1% non-black from cell
-    // 31,8, so the floor is 5%; the object check still requires units.
+    // 31,8, so the floor was 5%; PR #74's run 46222797834 drew a correct
+    // battlefield from the same cell at 4.3% (the base vehicle had not yet
+    // moved, so less was revealed). A battlefield that is not drawn (the
+    // phase 7 failures: no terrain, units as black shadow) is near 0% and
+    // fails the units check too, so the floor is now 2%; the object check
+    // still requires units.
     await page.evaluate(()=>{window.WCWatchdog.maxStallMs=0;});
     await page.waitForTimeout(3000);
     const field=await battlefieldStats(page,await canvas.screenshot(),false);
     audit.battlefield=field;
     audit.matchStallMs=await page.evaluate(()=>window.WCWatchdog.maxStallMs);
-    if(field.nonBlackShare<0.05)throw Error("Battlefield is mostly black: "+JSON.stringify(field));
+    if(field.nonBlackShare<0.02)throw Error("Battlefield is mostly black: "+JSON.stringify(field));
     if(field.objectShare<0.002)throw Error("No units or resources visible on the battlefield: "+JSON.stringify(field));
     if(audit.matchStallMs>1000)throw Error("Main-thread stall after match start: "+audit.matchStallMs+"ms");
 
