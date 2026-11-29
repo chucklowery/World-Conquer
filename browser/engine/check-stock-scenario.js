@@ -346,7 +346,13 @@ async function winMatch(page,{clickGame,screenshot,logText,playerHouse,canvas}){
   for(let attempt=1;attempt<=24&&!(await seen(wonRe,1,0));attempt++){
     from=await mark();
     await request(2);
-    if(!await seen("\\[browser-event\\] test-target name=",10000,from))throw Error("The test hook did not report the target");
+    if(!await seen("\\[browser-event\\] test-target name=",10000,from)){
+      // The match can end between the check above and this request (PR #72,
+      // run 46210339075: the last building fell just after the 45 s wait);
+      // the scenario is over then and the hook no longer answers.
+      if(await seen(wonRe,1,0))break;
+      throw Error("The test hook did not report the target");
+    }
     const shown=await grab("\\[browser-event\\] test-target name=(\\S+) x=(-?\\d+) y=(-?\\d+)",from);
     if(!shown){
       // The building is gone; clear anything the computer still has (for
@@ -425,13 +431,18 @@ async function main(){
       await page.waitForTimeout(600);
       if(here.equals(await canvas.screenshot()))throw Error("The game cursor is not drawn (moving the mouse did not change the canvas)");
     }
-    // STOCK_SCENARIO_FULLSCREEN=1: F12 puts the game frame in full screen
-    // (shell.html); the canvas must fill the viewport at the game's aspect
-    // ratio and every click below must land on its game pixel.
+    // STOCK_SCENARIO_FULLSCREEN=1: Alt+Enter puts the game frame in full
+    // screen (shell.html); the canvas must fill the viewport at the game's
+    // aspect ratio and every click below must land on its game pixel. The
+    // key the page tells players to use: in Chrome and Edge, F12 is a
+    // browser shortcut, so its key press does not allow full screen (headless
+    // Chromium has no DevTools shortcut, so F12 passed here while it did
+    // nothing for players). The engine must not see the Enter (the clicks
+    // below would then start from the wrong menu).
     const fullscreen=process.env.STOCK_SCENARIO_FULLSCREEN==="1";
     if(fullscreen){
       await canvas.focus();
-      await page.keyboard.press("F12");
+      await page.keyboard.press("Alt+Enter");
       await page.waitForFunction(()=>(document.fullscreenElement||document.webkitFullscreenElement)?.id==="game-frame",
         null,{timeout:5000});
       await page.waitForTimeout(500);

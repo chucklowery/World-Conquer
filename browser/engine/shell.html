@@ -84,7 +84,7 @@ body.play-view>*:not(#play-view){display:none!important}
 <li><b>Deselect</b>: right-click.</li>
 <li><b>Sell / repair</b>: the buttons above the sidebar, then click a building.</li>
 <li><b>Options</b>: the tab at the top left (also <kbd>Esc</kbd>).</li>
-<li><b>Full screen</b>: <kbd>F12</kbd> (again, or <kbd>Esc</kbd>, to leave).</li>
+<li><b>Full screen</b>: <kbd>Alt</kbd>+<kbd>Enter</kbd> or the Full screen button (again, or <kbd>Esc</kbd>, to leave). <kbd>F12</kbd> works too where the browser allows it.</li>
 </ul>
 <h3>Your forces</h3>
 <ul class="roster" id="roster-guide">
@@ -119,6 +119,7 @@ body.play-view>*:not(#play-view){display:none!important}
 <button type="button" id="run-asset-probe" disabled>Verify native engine file lookup</button>
 <button type="button" id="play-stock" disabled>Play (original boot pack)</button>
 <button type="button" id="pointer-lock-stock" disabled aria-pressed="false">Pointer lock: off</button>
+<button type="button" id="fullscreen-stock" disabled>Full screen</button>
 <button type="button" id="run-game" disabled>Launch experimental game</button>
 <p class="note">The experimental launch runs the engine on game data you staged above, for development only. Imported data stays local and is cleared on reload. Reload to retry.</p>
 <!-- SDL2 on Emscripten targets the CSS selector #canvas by default. -->
@@ -207,6 +208,7 @@ body.play-view>*:not(#play-view){display:none!important}
   const assetStatus = document.getElementById("asset-status");
   const canvas = document.getElementById("canvas");
   const pointerToggle = document.getElementById("pointer-lock-stock");
+  const fullscreenButton = document.getElementById("fullscreen-stock");
   const progress = document.getElementById("load-progress");
   const unsupportedNote = document.getElementById("unsupported");
   // M4: say plainly when this browser cannot run the game, instead of leaving
@@ -227,7 +229,7 @@ body.play-view>*:not(#play-view){display:none!important}
   }
   if (new URLSearchParams(location.search).has("play")) {
     const stage = document.getElementById("play-view-stage");
-    stage.append(document.getElementById("runtime-state"), progress, unsupportedNote, stockPlay, pointerToggle, document.getElementById("game-frame"));
+    stage.append(document.getElementById("runtime-state"), progress, unsupportedNote, stockPlay, pointerToggle, fullscreenButton, document.getElementById("game-frame"));
     stockPlay.textContent = "Play";
     stockPlay.classList.add("primary");
     document.getElementById("play-view").hidden = false;
@@ -271,27 +273,49 @@ body.play-view>*:not(#play-view){display:none!important}
     canvas.dataset.devicePixelRatio = String(window.devicePixelRatio || 1);
   }
   window.addEventListener("resize", sizeStockCanvas);
-  // F12 toggles full screen. Caught in the capture phase so it reaches
-  // neither the browser's developer tools nor the engine (whose default F12
-  // is view bookmark 4).
-  function toggleFullscreen() {
+  // Full screen: Alt+Enter, F12 or the Full screen button. The keys are
+  // caught in the capture phase so they reach neither the browser (F12 opens
+  // the developer tools) nor the engine (F12 is view bookmark 4; Alt+Enter
+  // is SDL's own full screen, which takes the canvas rather than the frame,
+  // wwkeyboard_sdl2.cpp).
+  // Chrome and Edge treat F12 as a browser shortcut: its key press is not a
+  // user activation, so the full-screen request is refused, while the
+  // DevTools shortcut is still blocked, and nothing happened. Alt+Enter and
+  // the button are activations in every browser. A refusal is now shown in
+  // the status line instead of only the hidden log.
+  function toggleFullscreen(source) {
     if (fullscreenElement()) {
       (document.exitFullscreen || document.webkitExitFullscreen).call(document);
       return;
     }
     const request = gameFrame.requestFullscreen || gameFrame.webkitRequestFullscreen;
-    if (!request) return;
-    Promise.resolve(request.call(gameFrame)).catch(error =>
-      report("[browser-game] full screen: " + error.message, true));
+    if (!request) {
+      status("This browser cannot show the game in full screen.", "running");
+      return;
+    }
+    Promise.resolve(request.call(gameFrame)).catch(error => {
+      report("[browser-game] full screen (" + source + "): " + error.message, true);
+      status(source === "F12"
+        ? "The browser kept F12 for itself. Press Alt+Enter or the Full screen button instead."
+        : "The browser refused full screen (" + error.message + ").", "running");
+    });
   }
+  // The Enter release that follows Alt+Enter is swallowed too, even if Alt
+  // was let go first, so the engine never sees the pair.
+  let swallowEnter = false;
   for (const type of ["keydown", "keyup", "keypress"]) {
     window.addEventListener(type, event => {
-      if (event.key !== "F12" && event.code !== "F12") return;
+      const f12 = event.key === "F12" || event.code === "F12";
+      const enter = event.key === "Enter" || event.code === "Enter" || event.code === "NumpadEnter";
+      const altEnter = enter && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+      if (!f12 && !altEnter && !(enter && swallowEnter)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (type === "keydown" && !event.repeat) toggleFullscreen();
+      if (enter) swallowEnter = type !== "keyup";
+      if (type === "keydown" && !event.repeat && (f12 || altEnter)) toggleFullscreen(f12 ? "F12" : "Alt+Enter");
     }, { capture: true });
   }
+  fullscreenButton.addEventListener("click", () => toggleFullscreen("button"));
   for (const type of ["fullscreenchange", "webkitfullscreenchange"]) {
     document.addEventListener(type, () => {
       sizeStockCanvas();
@@ -394,6 +418,7 @@ body.play-view>*:not(#play-view){display:none!important}
     game.disabled = !ready || started || loadingAssets || !assetReady;
     stockPlay.disabled = !ready || started || loadingAssets;
     pointerToggle.disabled = !started || document.body.dataset.mode !== "game";
+    fullscreenButton.disabled = !started || document.body.dataset.mode !== "game";
     assetProbe.disabled = !ready || started || loadingAssets || imported === 0;
   }
   function run(args, mode) {
