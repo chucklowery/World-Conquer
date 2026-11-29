@@ -346,7 +346,13 @@ async function winMatch(page,{clickGame,screenshot,logText,playerHouse,canvas}){
   for(let attempt=1;attempt<=24&&!(await seen(wonRe,1,0));attempt++){
     from=await mark();
     await request(2);
-    if(!await seen("\\[browser-event\\] test-target name=",10000,from))throw Error("The test hook did not report the target");
+    if(!await seen("\\[browser-event\\] test-target name=",10000,from)){
+      // The match can end between the check above and this request (PR #72,
+      // run 46210339075: the last building fell just after the 45 s wait);
+      // the scenario is over then and the hook no longer answers.
+      if(await seen(wonRe,1,0))break;
+      throw Error("The test hook did not report the target");
+    }
     const shown=await grab("\\[browser-event\\] test-target name=(\\S+) x=(-?\\d+) y=(-?\\d+)",from);
     if(!shown){
       // The building is gone; clear anything the computer still has (for
