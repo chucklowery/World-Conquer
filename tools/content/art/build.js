@@ -351,7 +351,8 @@ function cameoFrames(scale=1){
     WEAP:b(m.factory({open:0}),"VEHICLE FACTORY",-30),
     GTWR:b(m.guardTower(),"GUARD TOWER",-10),
     FACT:b(m.constructionYard(),"CONST YARD",15),
-    HARV:c(m.harvester(0),"HARVESTER"),
+    // Turned toward the viewer, so the header and the cab glass are in front.
+    HARV:cameo(m.harvester(0),"HARVESTER",{scale,k:20}),
     JEEP:c(m.jeepBody().concat(m.jeepTurret()),"SCOUT CAR"),
     MTNK:c(tankB.concat(tankT),"BATTLE TANK"),
     MCV:c(m.mcv(),"MOBILE BASE"),
