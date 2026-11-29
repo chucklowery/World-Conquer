@@ -188,8 +188,46 @@ function tabs(){
 }
 // Radar housing: an armoured frame with shutters that open (0-22) and close
 // (22-41). With no radar building in the M5 roster it normally stays shut.
+// The minimum roster has no radar building, so in a skirmish the housing
+// stays shut and fills the top of the sidebar. The closed shutters carry an
+// emblem (a radar scope in a diamond) and a RADAR OFFLINE plaque, so a new
+// player reads the panel as a radar that is off rather than a blank plate.
+// Each half of the artwork slides away with its own shutter.
+function radarShutters(){
+  const f=frame(160,143);
+  for(const side of [0,1]){
+    const x=side?80:6;
+    plate(f,x,8,74,120,{face:10,edge:1});
+    for(let y=14;y<124;y+=8)rect(f,x+3,y,68,1,S(12));
+  }
+  // Hazard band along the foot of both shutters.
+  for(let x=8;x<152;x++)for(let y=116;y<122;y++)f.pixels[y*160+x]=((x+y)>>2)%2?rampIndex("fire",3):S(14);
+  // Emblem: a diamond with a radar scope (rings and a sweep), centred on
+  // the seam.
+  const cx=80,cy=54,R=30;
+  for(let y=cy-R-2;y<=cy+R+2;y++)for(let x=cx-R-2;x<=cx+R+2;x++){
+    const d=Math.abs(x+0.5-cx)+Math.abs(y+0.5-cy);
+    if(d<=R+2)f.pixels[y*160+x]=d>R?S(15):d>R-2?accent(2):S(13);
+  }
+  for(const r of [8,15,22]){
+    for(let a=0;a<360;a+=1){const t=a*Math.PI/180,x=Math.round(cx+Math.cos(t)*r*0.9),y=Math.round(cy+Math.sin(t)*r*0.9);
+      if(Math.abs(x+0.5-cx)+Math.abs(y+0.5-cy)<R-3)f.pixels[y*160+x]=accent(4);}
+  }
+  for(let k=0;k<20;k++){const x=Math.round(cx+k*0.7),y=Math.round(cy-k*0.7);f.pixels[y*160+x]=accent(1);}
+  rect(f,cx-1,cy-1,2,2,accent(0));
+  // Plaque.
+  // One word either side of the seam, so the split falls between them.
+  const w1=textWidth("RADAR"),w2=textWidth("OFFLINE"),py0=cy+R+8;
+  plate(f,cx-4-w1-5,py0,w1+w2+18,11,{face:14,sunk:true,edge:1});
+  text(f,"RADAR",cx-4-w1,py0+3,rampIndex("fire",3));
+  text(f,"OFFLINE",cx+4,py0+3,rampIndex("fire",3));
+  // The seam between the shutters.
+  rect(f,79,8,2,120,S(15));
+  return f;
+}
 function radar(){
   const frames=[];
+  const art=radarShutters();
   for(let i=0;i<=41;i++){
     const open=i<=22?i/22:(41-i)/19;
     // 143 rows: from RadY+1 (15) down to the sidebar panel at 158.
@@ -198,13 +236,15 @@ function radar(){
     brush(f,2,2,156,139,9);
     plate(f,6,6,148,124,{face:14,sunk:true,edge:2});
     const gap=Math.round(open*60);
-    // Two shutters slide apart from the middle.
+    // Two shutters slide apart from the middle, each carrying its half of
+    // the artwork (the left half moves left, the right half right).
     for(const side of [0,1]){
       const w=Math.max(0,74-gap);
       if(!w)continue;
-      const x=side?154-w:6;
-      plate(f,x,8,w,120,{face:10,edge:1});
-      for(let y=14;y<124;y+=8)rect(f,x+3,y,w-6,1,S(12));
+      for(let y=8;y<128;y++)for(let k=0;k<w;k++){
+        const to=side?154-w+k:6+k,from=side?80+k:6+gap+k;
+        f.pixels[y*160+to]=art.pixels[y*160+from];
+      }
     }
     if(open>=1)rect(f,8,8,144,120,0);   // fully open: the engine draws the map here
     for(const [x,y] of [[3,3],[155,3],[3,139],[155,139]])rivet(f,x,y);

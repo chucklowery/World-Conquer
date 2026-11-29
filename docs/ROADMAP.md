@@ -354,6 +354,10 @@ UI track (UI-B to UI-E) is delivered inside this milestone. Decisions:
       different at each stage; READY and HOLD are solid teal and amber
       tags with dark letters, checked against where sidebar.cpp draws them
       over the cameo.
+      Seventh pass: the radar housing, which stays shut in a skirmish (no
+      radar building in the roster) and fills the top of the sidebar,
+      carries a radar-scope emblem and a RADAR OFFLINE plaque that split
+      with the shutters; the scout car has a house-coloured hood.
 - [x] **Command interface.** Sidebar plates, buttons with pictograms,
       power gauge and drain marker, build clock, READY/HOLD tags, scroll
       arrows, tabs, radar housing and placement grid (`art/ui.js`); all 178
