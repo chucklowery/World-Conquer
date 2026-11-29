@@ -130,7 +130,19 @@ console.log("PASS: "+Object.keys(roster).length+" roster files meet the engine f
 // same palette rules, and the encoding round-trips.
 {
   const {hdFiles,HD_SCALE}=require("./build.js"),{encodeHD,decodeHD}=require("./hd.js");
-  for(const [name,sheet] of Object.entries(hdFiles())){
+  const sheets=hdFiles();
+  const clock=sheets["HCLOCK.HD2"].frames[24];
+  assert.ok(clock.pixels.every(p=>p===0||p===3),"HD clock must retain its ghost palette index");
+  const tags=sheets["HPIPS.HD2"];
+  for(const i of [3,4]){
+    const {width,pixels}=tags.frames[i],base=tags.base[i];
+    assert.ok(pixels.some((p,k)=>p!==base.pixels[Math.floor(k/(width*2))*base.width+Math.floor((k%width)/2)]),
+      "HD status tag must resolve finer detail than the logical frame");
+  }
+  const clockBase=sheets["HCLOCK.HD2"].base[24];
+  assert.ok(clock.pixels.some((p,k)=>p!==clockBase.pixels[Math.floor(k/(clock.width*2))*clockBase.width+Math.floor((k%clock.width)/2)]),
+    "HD clock edge must resolve between logical pixels");
+  for(const [name,sheet] of Object.entries(sheets)){
     const shp=sheet.base;
     assert.ok(shp&&shp.length,name+" has no matching 1x file");
     if(roster[sheet.source])assert.deepEqual(roster[sheet.source].map(f=>f.width),shp.map(f=>f.width),name+" source differs from the shipped "+sheet.source);

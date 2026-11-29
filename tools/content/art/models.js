@@ -130,6 +130,14 @@ function tankBody(){
     slope([-5.5,-8.5,1.5],[5.5,8,5],3,M.olive),
     box([-5.5,5,4.5],[5.5,8,5.5],M.house),
     box([-6.5,-2,3],[-5.5,6,4],M.house),box([5.5,-2,3],[6.5,6,4],M.house),
+    // Armoured fender caps and tow eyes sit above the track silhouette.
+    ...D([-1,1].flatMap(side=>{
+      const x=side*5.9;
+      return [
+        box([x-0.65,-8,3],[x+0.65,-4.5,3.55],M.olive),
+        box([x-0.6,-7.7,3.55],[x+0.6,-7,3.8],M.steelDk),
+      ];
+    })),
     // Fine detail, mostly seen in the HD sheet (ADR-0006): engine grille,
     // exhaust, headlights.
     ...D([0,1,2].map(i=>box([-4,5.5+i*0.9,5.5],[4,5.9+i*0.9,5.8],M.oliveDk))),
@@ -359,6 +367,13 @@ function powerPlant({phase=0}={}){
       ...ladder(-9,6,1,14.5),...ladder(10,6,1,14.5),
       cyl([0.5,4,5.5],0.8,-3,3,M.steelDk,"x"),
       ...vent(6,11,10),...vent(14,11,10),
+      // High-voltage conduit and insulators along the transformer deck.
+      cyl([0,14,11.5],0.45,1,18,M.steel,"x"),
+      ...[2,10,17].flatMap(x=>[
+        cyl([x,14,0],0.65,10,11.9,M.steelDk),
+        cyl([x,14,0],1,10.8,11.25,M.concrete),
+        cyl([x,14,0],1,11.45,11.9,M.concrete),
+      ]),
       ...windows(-2,20,16,3,6,4),
       ...windows(-20,-4,20,3,5.5,3),
     ]),
@@ -479,6 +494,10 @@ function guardTower(){
     ...D([
       ...[...Array(10).keys()].map(i=>{const a=i/10*Math.PI*2;return box([Math.cos(a)*6-1,4+Math.sin(a)*6-0.7,1.4],[Math.cos(a)*6+1,4+Math.sin(a)*6+0.7,2.5],M.sand);}),
       ...ladder(0,6.6,2.8,8),
+      // Raised shutters and brackets make the watch cabin read at 2x.
+      box([-3.7,7.5,9],[-1.2,7.9,9.7],M.glass),
+      box([1.2,7.5,9],[3.7,7.9,9.7],M.glass),
+      box([-4.3,7.5,8.5],[4.3,8.1,8.9],M.steelDk),
       cyl([1.5,4,0],1,12.3,12.7,M.olive),
       cyl([-3.5,6.5,0],0.25,12.3,15,M.steelDk),
     ]),

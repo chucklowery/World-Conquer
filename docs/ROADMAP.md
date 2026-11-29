@@ -436,7 +436,9 @@ from HD sheets (`NAME.HD2`) where the page still shows what their blit left.
       recorded in the sidebar window; the build clock is recorded from its
       1x frame and darkens the HD cameo. Overlapping recorded sprites chain,
       so a unit's transparent pixels show the HD tile under it (no 1x/2x
-      seam).
+      seam). The M5 graphics follow-up adds native 2x production clocks
+      and READY/HOLD tags, finer cameo bevels and blueprint lines, and HD
+      model details on the power plant, guard tower and battle tank.
 - [ ] **Budgets:** first visit inside the M4 budget with all sheets;
       frame time with complete tactical redraws measured in all three
       browsers.

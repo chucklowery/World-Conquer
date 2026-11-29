@@ -253,8 +253,8 @@ function cameo(parts,label,{k,maxScale=3.2,scale:sc=1,structure=false,power}={})
   const fit=boxes.map(b=>({b,s:Math.min(maxScale,b.w/ow,b.h/oh)})).sort((a,b)=>b.s-a.s)[0];
   const scale=fit.s,cx=(x0+x1+1)/2-P/2,cy=(y0+y1+1)/2-P/2;
   const origin=[fit.b.x+fit.b.w/2-cx*scale,fit.b.y+fit.b.h/2-cy*scale];
-  // The HD version (sc 2) renders the object at sc times the pixels; plate,
-  // bevel and name strip are the 1x ones, each pixel sc x sc.
+  // Rasterize the object and panel at the output resolution. The labels
+  // retain their pixel font and logical positions at each scale.
   const SW=W*sc,SH=H*sc;
   const art=render(parts,{width:SW,height:SH,origin:[origin[0]*sc,origin[1]*sc],heading:frameHeading(k),scale:scale*sc,samples:3});
   const stripTop=H-STRIP-1;
@@ -285,7 +285,15 @@ function cameo(parts,label,{k,maxScale=3.2,scale:sc=1,structure=false,power}={})
   for(let y=0;y<SH;y++)for(let x=0;x<SW;x++){
     const X=Math.floor(x/sc),Y=Math.floor(y/sc),i=y*SW+x;
     const inner=Y<stripTop&&!(badge&&X>=badge.x0&&X<badge.x1&&Y>=badge.y0&&Y<badge.y1);
-    px[i]=inner&&art[i]===4?rampIndex("dark",14):inner&&art[i]?art[i]:f.pixels[Y*W+X];
+    let panel=f.pixels[Y*W+X];
+    if(sc>1&&!(badge&&!inner&&Y<stripTop)){
+      const grid=structure&&X>1&&X<W-2&&Y>1&&Y<stripTop-1&&(X%6===2||Y%6===2);
+      if(grid&&x%(6*sc)!==2*sc&&y%(6*sc)!==2*sc)
+        panel=rampIndex("steel",13-Math.round(Y/H*2));
+      if((Y===0&&y>0)||(X===0&&x>0))panel=rampIndex("steel",9);
+      if(Y===stripTop&&y%sc!==0&&X>0&&X<W-1)panel=rampIndex("steel",15);
+    }
+    px[i]=inner&&art[i]===4?rampIndex("dark",14):inner&&art[i]?art[i]:panel;
   }
   return [frame(SW,SH,px)];
 }
@@ -382,7 +390,11 @@ const HD_SCALE=2;
 // in cell.cpp.
 function hdSources(scale){
   const terrain=require("./terrain.js");
-  const out={...rosterFrames(scale),...require("./effects.js").files(scale)};
+  const out={
+    ...rosterFrames(scale),
+    ...require("./effects.js").files(scale),
+    ...require("./ui.js").productionFrames(scale),
+  };
   for(let n=1;n<=12;n++)out["TI"+n+".TEM"]=terrain.crystalFrames(n,scale);
   out["T01.TEM"]=terrain.treeFrames(scale);
   Object.assign(out,terrain.smudges(scale));
