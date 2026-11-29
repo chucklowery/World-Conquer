@@ -164,6 +164,9 @@ function jeepBody(){
     box([-3.8,-1,4],[3.8,0,6],M.steelDk),
     box([-3,-2.5,4],[3,-1,5.5],M.glass),
     box([-3.8,3,4],[3.8,6.5,4.8],M.house),
+    // House-coloured hood panel: the rear deck alone showed the owner only
+    // from behind.
+    box([-3.2,-6.6,2.55],[3.2,-3,3.25],M.house),
     // Detail: wheel hubs, headlights, bumper, spare wheel, grille.
     ...D([
       ...[[-5.65,-4.5],[-5.65,4.5],[5.65,-4.5],[5.65,4.5]].map(([x,y])=>cyl([x,y,1.7],0.7,x-0.1,x+0.1,M.steel,"x")),
