@@ -14,7 +14,7 @@
 //   HSTRIPUP/HSTRIPDN  32x24, frames 0 up, 1 pressed, 2 disabled.
 //   HSTRIP         64x48 filler behind an empty column, frame = column
 //                  (sidebar.cpp:1815).
-//   HCLOCK         64x48; frame stage+1, stage up to STEP_COUNT 108
+//   HCLOCK         64x48; frame 0 busy lock, then stage+1 up to STEP_COUNT 108
 //                  (sidebar.cpp:2019, factory.h:117). Index 3 (GREEN) is
 //                  drawn translucent (ClockCols, sidebar.cpp:1322).
 //   HPIPS          pips 0 empty, 1 full, 2 primary tag, 3 READY, 4 HOLD,
@@ -130,14 +130,28 @@ function stripFiller(){
 // Build clock: the unbuilt part is a translucent wedge (index 3) that sweeps
 // clockwise from twelve o'clock as the build completes.
 function clock(scale=1){
-  const frames=[];
+  // The sidebar draws frame zero over other items while production is busy.
+  // Keep the ghost index local to the badge surround so names and artwork
+  // stay legible. The rest of the badge uses opaque palette indices.
+  const busy=frame(64*scale,48*scale);
+  const fill=(x,y,w,h,c)=>rect(busy,x*scale,y*scale,w*scale,h*scale,c);
+  fill(49,25,14,13,3);
+  fill(50,26,12,11,S(15));
+  fill(54,27,4,1,S(2));
+  fill(53,28,1,3,S(2));
+  fill(58,28,1,3,S(2));
+  fill(52,31,8,5,S(5));
+  fill(55,32,2,2,S(15));
+  if(scale>1)rect(busy,52*scale,31*scale,8*scale,1,S(2));
+
+  const frames=[busy];
   const steps=108;
-  for(let i=0;i<=steps+1;i++){
+  for(let i=1;i<=steps+1;i++){
     const f=frame(64*scale,48*scale);
     const done=Math.max(0,Math.min(1,(i-1)/steps));
     for(let y=0;y<f.height;y++)for(let x=0;x<f.width;x++){
       let a=Math.atan2(x+0.5-f.width/2,-(y+0.5-f.height/2))/(2*Math.PI);if(a<0)a+=1;
-      if(i===0||a>=done)f.pixels[y*f.width+x]=3;
+      if(a>=done)f.pixels[y*f.width+x]=3;
     }
     frames.push(f);
   }
