@@ -101,7 +101,7 @@ function tables(palette,prefix){
     UNITS:translucent(pal,[[C.LTGREEN,C.BLACK,130]],conquerFading),
     SHADE:conquerFading(pal,C.BLACK,150),
     LIGHT:conquerFading(pal,C.WHITE,85),
-    CLOCK:translucent(pal,[[C.GREEN,C.LTGREY,180]],buildFading)
+    CLOCK:translucent(pal,[[C.GREEN,C.BLACK,64]],buildFading)
   };
   // conquer.cpp Fading_Table_Name: first letter of the theater root + base.
   return Object.fromEntries(Object.entries(out).map(([base,data])=>[prefix+base+".MRF",data]));

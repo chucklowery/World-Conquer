@@ -492,35 +492,49 @@ function factory({open=0,doorOnly=false,damaged=false}={}){
 // Guard tower (GTWR, 1x1): sandbagged base, post and an armoured gun cab.
 // Set south of centre so the cab and gun stay inside the 24x24 frame; house
 // colour is a band round the cab, not the whole roof.
-function guardTower(){
-  return [
+const GUARD_TOWER_BUILD_FRAMES=12;
+function guardTower(stage=GUARD_TOWER_BUILD_FRAMES-1){
+  if(stage<3){
+    return [
+      cyl([0,4,0],[4.5,6,7][stage],0,[0.8,1.4,2.2][stage],M.sand),
+      ...(stage===2?[cyl([0,4,0],5,2.2,2.8,M.sand)]:[]),
+    ];
+  }
+
+  const postTop=Math.min(8,3.8+(stage-3)*1.4);
+  const parts=[
     cyl([0,4,0],7,0,2.2,M.sand),
     cyl([0,4,0],5,2.2,2.8,M.sand),
-    cyl([0,4,0],2.6,2,8,M.concrete),
-    box([-4.5,0,8],[4.5,7.5,11.5],M.olive),
+    cyl([0,4,0],2.6,2,postTop,M.concrete),
+    ...D([
+      ...[...Array(10).keys()].map(i=>{const a=i/10*Math.PI*2;return box([Math.cos(a)*6-1,4+Math.sin(a)*6-0.7,1.4],[Math.cos(a)*6+1,4+Math.sin(a)*6+0.7,2.5],M.sand);}),
+      ...ladder(0,6.6,2.8,postTop),
+    ]),
+  ];
+  if(stage<7)return parts;
+  if(stage===7)return [...parts,box([-4.5,0,8],[4.5,7.5,8.8],M.steelDk)];
+  parts.push(box([-4.5,0,8],[4.5,7.5,stage===8?10.3:11.5],M.olive));
+  if(stage>=9)parts.push(
     box([-5.3,-0.2,9.8],[5.3,8.6,10.8],M.house),
     box([-5,-0.5,11.5],[5,8,12.3],M.oliveDk),
     box([-3,-0.4,8.6],[3,0,9.6],M.glass),
-    cyl([0,-1.5,9.2],0.6,-3.5,0,M.steelDk,"y"),
-    // Detail: individual sandbags, a ladder, roof hatch and aerial.
     ...D([
-      ...[...Array(10).keys()].map(i=>{const a=i/10*Math.PI*2;return box([Math.cos(a)*6-1,4+Math.sin(a)*6-0.7,1.4],[Math.cos(a)*6+1,4+Math.sin(a)*6+0.7,2.5],M.sand);}),
-      ...ladder(0,6.6,2.8,8),
-      // Raised shutters and brackets make the watch cabin read at 2x.
       box([-3.7,7.5,9],[-1.2,7.9,9.7],M.glass),
       box([1.2,7.5,9],[3.7,7.9,9.7],M.glass),
       box([-4.3,7.5,8.5],[4.3,8.1,8.9],M.steelDk),
       cyl([1.5,4,0],1,12.3,12.7,M.olive),
-      cyl([-3.5,6.5,0],0.25,12.3,15,M.steelDk),
     ]),
-  ];
+  );
+  if(stage>=10)parts.push(cyl([0,-1.5,9.2],0.6,-3.5,0,M.steelDk,"y"));
+  if(stage===GUARD_TOWER_BUILD_FRAMES-1)
+    parts.push(...D([cyl([-3.5,6.5,0],0.25,12.3,15,M.steelDk)]));
+  return parts;
 }
 
 // ----- infantry -----
 // Rifle infantry (E1). pose: {walk (0..1 phase), aim (bool), prone (bool),
 // crawl phase, fall (0..1 death), kneel}. Faces north in model space.
 function rifleman(p={}){
-  const s=1;
   if(p.fall!==undefined){
     // Toppling backward: lean the soldier toward +y and lower him.
     const f=Math.min(1,p.fall);
@@ -543,11 +557,19 @@ function rifleman(p={}){
       ...(p.flash?[sphere([0.9,-7.1,1.3],0.75,M.flame,{noShadow:true}),sphere([0.9,-6.9,1.6],0.4,M.flameCore,{noShadow:true})]:[]),
     ];
   }
-  const ph=(p.walk||0)*Math.PI*2,st=Math.sin(ph)*1.4;
-  const kneel=p.kneel?1.5:0;
+  const stride=Math.sin((p.walk||0)*Math.PI*2)*2.2;
+  const swing=stride*0.45;
+  const kneel=p.kneel?2.6:0;
+  const legs=p.kneel?[
+    box([-1.5,-2.8,0],[-0.2,-0.5,1.1],M.oliveDk),
+    box([-1.5,-2.2,0.7],[-0.2,0.4,2.4],M.uniform),
+    box([0.2,-0.5,0],[1.5,2.5,1.2],M.oliveDk),
+  ]:[
+    box([-1.5,-0.9+stride,0],[-0.2,0.8+stride,3.2],M.oliveDk),
+    box([0.2,-0.9-stride,0],[1.5,0.8-stride,3.2],M.oliveDk),
+  ];
   const parts=[
-    box([-1.5,-0.6+st,0],[-0.2,0.8+st,3.2-kneel],M.oliveDk),
-    box([0.2,-0.6-st,0],[1.5,0.8-st,3.2-kneel],M.oliveDk),
+    ...legs,
     box([-1.9,-1.1,3-kneel],[1.9,1.4,6.6-kneel],M.uniform),
     box([-1.5,1.4,3.6-kneel],[1.5,2.4,6.1-kneel],M.oliveDk),
     box([-1.9,-0.4,5.6-kneel],[1.9,0.6,6.6-kneel],M.house),
@@ -559,8 +581,8 @@ function rifleman(p={}){
     parts.push(box([0.4,-2.2,5.4-kneel],[1.8,-0.6,6.4-kneel],M.uniform));
     if(p.flash)parts.push(sphere([1.0,-5.9,5.6-kneel],0.8,M.flame,{noShadow:true}),sphere([1.0,-5.7,5.9-kneel],0.45,M.flameCore,{noShadow:true}));
   }else{
-    parts.push(cyl([1.9,0.2,4],0.45,1.2,6.8-kneel,M.steel,"z"));
-    parts.push(box([-2.6,-0.6,3.4-kneel],[-1.9,0.6,6-kneel],M.uniform));
+    parts.push(cyl([1.9,0.2+swing,4],0.45,Math.max(0.65,1.2-kneel),6.8-kneel,M.steel,"z"));
+    parts.push(box([-2.6,-0.6-swing,3.4-kneel],[-1.9,0.6-swing,6-kneel],M.uniform));
   }
   if(p.wave){parts.push(box([-2.8,-0.6,6.4-kneel],[-1.9,0.6,6.4-kneel+2.6*p.wave],M.skin));}
   // Detail: belt, ammo pouches, helmet brim.
@@ -573,5 +595,5 @@ function rifleman(p={}){
 }
 
 module.exports={M,box,cyl,sphere,slope,flame,vault,moved,tankBody,tankTurret,jeepBody,jeepTurret,harvester,mcv,
-  constructionYard,powerPlant,refinery,barracks,factory,guardTower,rifleman};
+  constructionYard,powerPlant,refinery,barracks,factory,guardTower,GUARD_TOWER_BUILD_FRAMES,rifleman};
 

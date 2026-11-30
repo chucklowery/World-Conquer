@@ -148,10 +148,17 @@ function clock(scale=1){
   const steps=108;
   for(let i=1;i<=steps+1;i++){
     const f=frame(64*scale,48*scale);
-    const done=Math.max(0,Math.min(1,(i-1)/steps));
-    for(let y=0;y<f.height;y++)for(let x=0;x<f.width;x++){
-      let a=Math.atan2(x+0.5-f.width/2,-(y+0.5-f.height/2))/(2*Math.PI);if(a<0)a+=1;
-      if(a>=done)f.pixels[y*f.width+x]=3;
+    const done=(i-1)/steps;
+    // Preserve the name strip and the top-right power badge.
+    for(let y=1*scale;y<38*scale;y++)for(let x=1*scale;x<63*scale;x++){
+      if(y<11*scale&&x>=39*scale)continue;
+      const dx=x+0.5-f.width/2,dy=y+0.5-19*scale;
+      let turn=Math.atan2(dx,-dy)/(2*Math.PI);
+      if(turn<0)turn+=1;
+      if(turn<done)continue;
+      const phase=turn-done;
+      const edge=done>0&&phase<0.25&&Math.sin(phase*2*Math.PI)*Math.hypot(dx,dy)<1;
+      f.pixels[y*f.width+x]=edge?S(5):3;
     }
     frames.push(f);
   }
