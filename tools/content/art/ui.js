@@ -129,21 +129,21 @@ function stripFiller(){
 }
 // Build clock: the unbuilt part is a translucent wedge (index 3) that sweeps
 // clockwise from twelve o'clock as the build completes.
-function clock(){
+function clock(scale=1){
   const frames=[];
   const steps=108;
   for(let i=0;i<=steps+1;i++){
-    const f=frame(64,48);
+    const f=frame(64*scale,48*scale);
     const done=Math.max(0,Math.min(1,(i-1)/steps));
-    for(let y=0;y<48;y++)for(let x=0;x<64;x++){
-      let a=Math.atan2(x+0.5-32,-(y+0.5-24))/(2*Math.PI);if(a<0)a+=1;
-      if(i===0||a>=done)f.pixels[y*64+x]=3;
+    for(let y=0;y<f.height;y++)for(let x=0;x<f.width;x++){
+      let a=Math.atan2(x+0.5-f.width/2,-(y+0.5-f.height/2))/(2*Math.PI);if(a<0)a+=1;
+      if(i===0||a>=done)f.pixels[y*f.width+x]=3;
     }
     frames.push(f);
   }
   return frames;
 }
-function pips(){
+function pips(scale=1){
   const W=28,H=8,out=[];
   const pip=(fill)=>{const f=frame(W,H);rect(f,0,0,4,4,S(14));if(fill)rect(f,1,1,2,2,fill);return f;};
   out.push(pip(0),pip(accent(1)));
@@ -157,7 +157,27 @@ function pips(){
     text(f,word,x+3,1,rampIndex("dark",15));return f;};
   out.push(tag("PRI",S(1)),banner("READY",accent(1),rampIndex("dark",14)),banner("HOLD",rampIndex("fire",3),rampIndex("dark",14)));
   out.push(pip(rampIndex("fire",2)),pip(rampIndex("sand",0)),pip(rampIndex("fire",8)));
-  return out;
+  if(scale===1)return out;
+  return out.map((base,i)=>{
+    const f=frame(W*scale,H*scale);
+    for(let y=0;y<f.height;y++)for(let x=0;x<f.width;x++){
+      const X=Math.floor(x/scale),Y=Math.floor(y/scale);
+      f.pixels[y*f.width+x]=base.pixels[Y*W+X];
+    }
+    if(i===3||i===4){
+      const word=i===3?"READY":"HOLD",w=textWidth(word)+6,x=Math.floor((W-w)/2);
+      // Cut the corners and light the top edge at a single HD pixel.
+      for(const X of [x*scale,(x+w)*scale-1]){
+        rect(f,X,0,1,1,0);
+        rect(f,X,f.height-1,1,1,0);
+      }
+      rect(f,x*scale+1,scale-1,w*scale-2,1,i===3?accent(0):rampIndex("fire",2));
+    }
+    return f;
+  });
+}
+function productionFrames(scale){
+  return {"HCLOCK.SHP":clock(scale),"HPIPS.SHP":pips(scale)};
 }
 // The engine draws each pair at PowY and PowY+100 (power.cpp:208-262), so a
 // frame must be GAUGE_HEIGHT-100 tall for the pair to reach the bottom.
@@ -344,7 +364,7 @@ function files(){
     "HSIDE1.SHP":sidebarPanel(true),"HSIDE2.SHP":sidebarPanel(false),
     "HREPAIR.SHP":button(wrench),"HSELL.SHP":button(coin),"HMAP.SHP":button(grid),
     "HSTRIPUP.SHP":arrow(true),"HSTRIPDN.SHP":arrow(false),"HSTRIP.SHP":stripFiller(),
-    "HCLOCK.SHP":clock(),"HPIPS.SHP":pips(),"HPWRBAR.SHP":powerBar(),"HPOWER.SHP":drainMarker(),
+    ...productionFrames(1),"HPWRBAR.SHP":powerBar(),"HPOWER.SHP":drainMarker(),
     "HTABS.SHP":tabs(),"HRADAR.GDI":radar(),"HRADAR.NOD":radar(),
     "OPTIONS.SHP":options(),
     // List and slider scroll buttons (expand.cpp:95-99, ShapeButtonClass
@@ -353,4 +373,4 @@ function files(){
     "HBTN-UP2.SHP":arrow(true,32,18),"HBTN-DN2.SHP":arrow(false,32,18),
   };
 }
-module.exports={files,placementGrid,texture,title,encodePCXImage,text,textWidth,GLYPHS,bolt,BOLT_W};
+module.exports={files,productionFrames,placementGrid,texture,title,encodePCXImage,text,textWidth,GLYPHS,bolt,BOLT_W};
