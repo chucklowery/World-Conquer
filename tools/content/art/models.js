@@ -164,11 +164,18 @@ function tankTurret(){
     cyl([0,-6,6.2],0.9,-9.4,-3,M.steel,"y"),
     cyl([0,-6,6.2],1.1,-10.4,-9.4,M.steelDk,"y"),
     box([-1.2,3,7.5],[1.2,5,9],M.oliveDk),
-    // Fine detail: gun mantlet, commander's hatch, periscope, antenna.
-    ...D([box([-1.8,-4.2,5.6],[1.8,-3,7.6],M.oliveDk),
-      cyl([1.6,1.8,0],1.1,8.8,9.3,M.oliveDk),
-      box([-2,-0.6,8.8],[-0.8,0.2,9.5],M.glass),
-      cyl([-3,3.2,0],0.35,8,12.5,M.steelDk)]),
+    // Hatch gasket, hinge and grab bar read against the turret colour.
+    ...D([
+      box([-1.8,-4.2,5.6],[1.8,-3,7.6],M.oliveDk),
+      cyl([1.4,1.65,0],1.25,8.8,9.02,M.track),
+      cyl([1.4,1.65,0],1.08,9.02,9.35,M.oliveDk),
+      cyl([0,2.72,9.28],0.24,0.62,2.18,M.steel,"x"),
+      box([1.05,1.18,9.35],[1.8,1.45,9.6],M.steel),
+      box([-2.18,-0.8,8.8],[-0.62,0.42,9.22],M.steelDk),
+      box([-2,-0.6,9.22],[-0.8,0.2,9.5],M.glass),
+      cyl([-3,3.2,0],0.5,8,8.55,M.steel),
+      cyl([-3,3.2,0],0.35,8.55,12.5,M.steelDk),
+    ]),
   ];
 }
 // Light vehicle (JEEP): fast four-wheeler with an open cab and a pintle gun.
@@ -202,6 +209,16 @@ function jeepBody(){
       box([-4,-7.6,1.2],[4,-7,1.8],M.steelDk),
       cyl([0,7.1,3.4],1.3,6.8,7.6,M.track,"y"),cyl([0,7.1,3.4],0.5,7.6,7.7,M.steel,"y"),
       ...seams(-2,-6.8,2,-4.5,2.75,0.8,"y",M.oliveDk),
+      // Canvas inserts and the steering wheel distinguish the open cabin.
+      ...[-1.65,1.65].flatMap(x=>[
+        box([x-0.49,-0.85,4.1],[x+0.49,0.4,4.32],M.canvas),
+        box([x-0.49,0.33,4.32],[x+0.49,0.45,5.03],M.canvas),
+      ]),
+      cyl([-1.65,-1.8,0],0.6,4.3,4.57,M.track),
+      cyl([-1.65,-1.8,0],0.18,4.57,4.66,M.steel),
+      // Exposed suspension mounts above the axles.
+      ...[-1,1].flatMap(side=>[-4.6,4.6].map(y=>
+        cyl([side*3.4,y+0.16,0],0.26,1.7,2.75,M.steel))),
     ]),
   ];
 }
@@ -274,6 +291,13 @@ function harvester(stage=0,harvesting=false){
       ...[0.9,2.6,4.3].map(y=>box([-3.8,y,6.8],[3.8,y+0.4,8.3],M.oliveDk)),
       ...[6.9,7.5].map(z=>box([-2.6,8.6,z],[2.6,8.8,z+0.3],M.steelDk)),
       ...[4.2,5.3,6.4].map(z=>box([-3.9,-4.4,z],[-3.5,-3.4,z+0.25],M.steelDk)),
+      // Feeder-house linkages and the collars on the folded auger.
+      ...[-2.05,2.05].flatMap(x=>[
+        cyl([x,0,3.8],0.32,-7.8,-6.2,M.steel,"y"),
+        cyl([x,0,3.8],0.49,-6.2,-4.7,M.steelDk,"y"),
+      ]),
+      ...[0.4,5.7].map(y=>cyl([-4.2,y,9.9],0.68,y-0.23,y+0.23,M.steelDk,"y")),
+      box([-1.35,-5.15,7.25],[0.45,-5,7.5],M.track),
     ]),
   ];
   // The reel: four bats round the reel shaft, turned by the stage.
@@ -316,6 +340,15 @@ function mcv(){
     ])),
     // Detail: deck seams, folded wall panels, cab lights, track links.
     ...D([
+      // External hoist linkage and roller on the folded boom.
+      cyl([4.55,0,9.65],0.4,-2.1,1.15,M.steelDk,"y"),
+      cyl([4.55,0,9.65],0.24,1.15,4.65,M.fastener,"y"),
+      cyl([0,-4.02,9.7],0.36,1.85,4.58,M.steelDk,"x"),
+      // Tie-down plates secure the cargo to the deck.
+      ...[-2.75,5.9].flatMap(y=>[
+        box([-4.55,y,8.6],[-3.85,y+1.05,8.8],M.steelDk),
+        cyl([-4.2,y+0.53,0],0.22,8.8,8.99,M.fastener),
+      ]),
       ...seams(-4.5,-4,1,7.5,8.6,2.2,"x",M.concrete),
       ...windows(-5.5,5.5,8.5,5,7.6,3,M.concDk),
       sphere([-4,-11.8,4],0.5,M.glass),sphere([4,-11.8,4],0.5,M.glass),
@@ -370,6 +403,10 @@ function constructionYard({busy=0,blink=0}={}){
       ...stripes(-35,-22,-33,22,1,2,"y"),
       box([tx-0.2,ty-0.2,17.2],[tx+0.2,ty+0.2,23],M.steel),
       ...[13.5,16,18.5].map(z=>box([mx-1.45,my-1.45,z],[mx+1.45,my+1.45,z+0.5],M.steelDk)),
+      // The bolted jib joints and trolley rotate with the crane.
+      ...[1,4.5,8].map(x=>jib(x,x+0.55,24.4,24.7,M.steelDk)),
+      jib(L-2.1,L-0.45,22.6,23.25,M.steelDk,1.15),
+      cyl([tx,ty,0],0.65,16.6,17.45,M.fastener),
     ]),
   ];
 }
@@ -400,6 +437,13 @@ function powerPlant({phase=0}={}){
       ]),
       ...windows(-2,20,16,3,6,4),
       ...windows(-20,-4,20,3,5.5,3),
+      // Cooling stack collars and their exposed fasteners.
+      ...[-9,10].flatMap(x=>[
+        ...[-1,1].map(side=>cyl([x+side*7,-2,0],0.52,15,15.35,M.fastener)),
+        cyl([x,4.95,0],0.55,15,15.35,M.fastener),
+      ]),
+      box([1,15.1,10],[18,16,10.55],M.steelDk),
+      ...[2,10,17].map(x=>box([x-0.5,15,10.55],[x+0.5,16.05,10.9],M.fastener)),
     ]),
   ];
 }
@@ -447,6 +491,11 @@ function refinery({lights=0,full=false,dump=0,siphon=-1}={}){
       ...windows(20,32,14,8,12,3),
       ...vent(22,-12,18,2),...vent(30,-12,18,2),
       ...stripes(-12,34,16,35.2,1,2),
+      // The hopper floor rises with the load. Two side runners keep its
+      // travel visible beside the crystal, while the feed line stays fixed.
+      ...[-8,12].map(x=>box([x,18,3+tilt],[x+0.85,31,3.4+tilt],M.steel)),
+      cyl([0,-4.75,13],0.55,-21,17,M.steelDk,"x"),
+      ...[-20,-4,15].map(x=>cyl([0,-4.75,13],0.8,x,x+0.85,M.fastener,"x")),
     ]),
   ];
 }
@@ -470,6 +519,12 @@ function barracks({wave=0}={}){
       ...[...Array(9).keys()].map(i=>box([-20+i*3.6,18.5,1],[-17+i*3.6,20.5,2.2],M.sand)),
       ...stripes(8,16,13,22,1,1.2,"y"),
       cyl([16,10,0],1.6,1,1.8,M.concrete),
+      // Canvas awnings over the hut doors, with a folded front hem.
+      ...huts.flatMap(x=>[
+        box([x-2.8,13.65,5.7],[x+2.8,15,6.1],M.canvas),
+        box([x-2.8,14.65,5.55],[x+2.8,15.15,5.85],M.canvasSeam),
+        ...[-2.2,2.2].map(dx=>box([x+dx-0.25,14.4,4.6],[x+dx+0.25,14.85,5.8],M.steelDk)),
+      ]),
     ]),
   ];
 }
@@ -485,6 +540,10 @@ function factory({open=0,doorOnly=false,damaged=false}={}){
     if(damaged)for(const x of [-9,-2,6])door.push(box([x,26,Math.max(bottom,4)],[x+2.5,26.3,12],M.burnt));
     // The lower rail moves with the shutter and stays visible against the bay.
     door.push(box([-14,26,bottom],[14,26.6,Math.min(bottom+1.4,12)],damaged?M.track:M.olive));
+    // The panel joints are part of the moving door and disappear at the lintel.
+    door.push(...D([2.6,5.2,7.8].filter(offset=>bottom+offset+0.35<12).map(offset=>
+      box([-13.5,26,bottom+offset],[13.5,26.22,bottom+offset+0.35],damaged?M.burnt:M.steelDk)
+    )));
   }
   if(doorOnly)return door;
   return [
@@ -518,6 +577,9 @@ function factory({open=0,doorOnly=false,damaged=false}={}){
       ...windows(-32,-16,24,6,10,3),...windows(16,32,24,6,10,3),
       ...stripes(-12,33,12,34,1,2),
       ...stripes(-14,30,-12,34,1,1,"y"),...stripes(12,30,14,34,1,1,"y"),
+      // Shutter guide channels stay with the jambs as the door rises.
+      ...[-16.1,15.2].map(x=>box([x,28,2.4],[x+0.9,28.3,11.8],M.steelDk)),
+      ...[-8,8].map(x=>box([x-0.36,28.8,1.2],[x+0.36,32.8,1.4],M.steel)),
     ]),
   ];
 }
@@ -555,6 +617,10 @@ function guardTower(stage=GUARD_TOWER_BUILD_FRAMES-1){
       box([1.2,7.5,9],[3.7,7.9,9.7],M.glass),
       box([-4.3,7.5,8.5],[4.3,8.1,8.9],M.steelDk),
       cyl([1.5,4,0],1,12.3,12.7,M.olive),
+      // Raised hatch rim, hinge fasteners and a handle on the finished cab.
+      cyl([1.5,4,0],0.8,12.7,12.85,M.steelDk),
+      ...[0.95,2.05].map(x=>cyl([x,4.45,0],0.23,12.72,13,M.fastener)),
+      box([1.25,3.25,12.72],[1.75,3.65,13.1],M.steel),
     ]),
   );
   if(stage>=10)parts.push(cyl([0,-1.5,9.2],0.6,-3.5,0,M.steelDk,"y"));
@@ -586,6 +652,13 @@ function rifleman(p={}){
       box([-1.4+c*0.3,4.5,0],[-0.2+c*0.3,6.5,1.2],M.oliveDk),box([0.2-c*0.3,4.5,0],[1.4-c*0.3,6.5,1.2],M.oliveDk),
       sphere([0,-3.4,1.6],1.5,M.skin),sphere([0,-3.2,2.2],1.4,M.house),
       cyl([0.9,-6,1.2],0.45,-6.5,-2,M.steel,"y"),
+      // The canvas pack lies flat against the back when prone.
+      ...D([
+        box([-1.17,0.7,2.6],[1.17,2.9,2.88],M.canvas),
+        box([-1.23,0.62,2.88],[1.23,1.23,3.05],M.canvas),
+        ...[-0.82,0.82].map(x=>box([x-0.08,0.74,2.87],[x+0.08,2.83,3.1],M.canvasSeam)),
+        box([-1.1,1.42,2.88],[1.1,1.6,2.97],M.canvasSeam),
+      ]),
       ...(p.flash?[sphere([0.9,-7.1,1.3],0.75,M.flame,{noShadow:true}),sphere([0.9,-6.9,1.6],0.4,M.flameCore,{noShadow:true})]:[]),
     ];
   }
@@ -624,6 +697,12 @@ function rifleman(p={}){
     box([-1.4,2.65,5.28-kneel],[1.25,2.96,5.88-kneel],M.canvas),
     box([-1.25,2.69,4.87-kneel],[1.05,2.82,5.16-kneel],M.canvasSeam),
     box([-1.1,2.7,4.3-kneel],[0.8,2.83,4.56-kneel],M.canvasSeam),
+    // Folded pack flap, webbing and short stitches at the lip.
+    ...[-0.87,0.87].map(x=>box([x-0.11,2.68,4.14-kneel],[x+0.11,2.97,5.6-kneel],M.canvasSeam)),
+    ...[-0.65,-0.22,0.22,0.65].map(x=>
+      box([x-0.095,2.96,5.38-kneel],[x+0.095,3.07,5.53-kneel],M.sand)),
+    // Shoulder webbing continues over the back of the jacket.
+    ...[-1.28,1.28].map(x=>box([x-0.15,0.65,6.6-kneel],[x+0.15,1.46,6.8-kneel],M.canvasSeam)),
     box([-1.5,-1.43,5.02-kneel],[-0.2,-1.1,5.44-kneel],M.uniform),
     box([-1.36,-1.46,4.71-kneel],[-0.46,-1.1,4.96-kneel],M.oliveDk),
   ]));
