@@ -30,6 +30,9 @@ const M={
   smoke:   {ramp:"rock",lo:9,hi:14},
   burnt:   {ramp:"dark",lo:6,hi:16},
   uniform: {ramp:"olive",lo:0,hi:9},
+  canvas:  {ramp:"sand",lo:2,hi:5},
+  canvasSeam:{ramp:"earth",lo:4,hi:10},
+  fastener:{ramp:"steel",lo:0,hi:5,spec:0.35},
 };
 
 const box=(min,max,mat,extra={})=>({shape:"box",min,max,mat,...extra});
@@ -136,6 +139,11 @@ function tankBody(){
       return [
         box([x-0.65,-8,3],[x+0.65,-4.5,3.55],M.olive),
         box([x-0.6,-7.7,3.55],[x+0.6,-7,3.8],M.steelDk),
+        // The bright heads sit in darker washers on the fender cap.
+        ...[-6.6,-5.1].flatMap(y=>[
+          cyl([x,y,0],0.55,3.55,3.75,M.steelDk),
+          cyl([x,y,0],0.36,3.75,4,M.fastener),
+        ]),
       ];
     })),
     // Fine detail, mostly seen in the HD sheet (ADR-0006): engine grille,
@@ -502,6 +510,11 @@ function factory({open=0,doorOnly=false,damaged=false}={}){
     ...D([
       ...[0,1,2,3].flatMap(i=>{const y1=-8.75+i*10.25;return [-24,-18,-12,-6,0,6,12,18,24].map(x=>box([x-0.3,y1+0.35,12.6],[x+0.3,y1+0.6,15.7],M.steel));}),
       ...vent(-20,-19.6,16),...vent(20,-19.6,16),
+      // Fasteners pin the house-coloured lintel to its two steel jambs.
+      ...[-15,15].flatMap(x=>[12.8,13.8].flatMap(z=>[
+        cyl([x,28,z],0.58,28,28.25,M.steelDk,"y"),
+        cyl([x,28,z],0.38,28.25,28.58,M.fastener,"y"),
+      ])),
       ...windows(-32,-16,24,6,10,3),...windows(16,32,24,6,10,3),
       ...stripes(-12,33,12,34,1,2),
       ...stripes(-14,30,-12,34,1,1,"y"),...stripes(12,30,14,34,1,1,"y"),
@@ -604,6 +617,16 @@ function rifleman(p={}){
     parts.push(box([-2.6,-0.6-swing,3.4-kneel],[-1.9,0.6-swing,6-kneel],M.uniform));
   }
   if(p.wave){parts.push(box([-2.8,-0.6,6.4-kneel],[-1.9,0.6,6.4-kneel+2.6*p.wave],M.skin));}
+  // HD cloth folds project from the field pack and jacket. The seams
+  // follow the torso down into the kneeling pose.
+  parts.push(...D([
+    box([-1.35,2.4,4.1-kneel],[1.35,2.7,5.8-kneel],M.canvas),
+    box([-1.4,2.65,5.28-kneel],[1.25,2.96,5.88-kneel],M.canvas),
+    box([-1.25,2.69,4.87-kneel],[1.05,2.82,5.16-kneel],M.canvasSeam),
+    box([-1.1,2.7,4.3-kneel],[0.8,2.83,4.56-kneel],M.canvasSeam),
+    box([-1.5,-1.43,5.02-kneel],[-0.2,-1.1,5.44-kneel],M.uniform),
+    box([-1.36,-1.46,4.71-kneel],[-0.46,-1.1,4.96-kneel],M.oliveDk),
+  ]));
   // Detail: belt, ammo pouches, helmet brim.
   parts.push(...D([
     box([-1.95,-1.15,3.6-kneel],[1.95,1.45,4.1-kneel],M.track),
