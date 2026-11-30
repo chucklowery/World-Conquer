@@ -1830,6 +1830,25 @@ void SidebarClass::StripClass::Draw_It(bool complete)
         /*
         **	Redraw the scroll buttons.
         */
+#ifdef WC_BROWSER_UI
+        // A downward slide commits TopIndex at the end of the animation.
+        // Reflect the destination while the list is moving.
+        const int top = TopIndex + (IsScrolling && IsScrollingDown ? 1 : 0);
+        const bool atTop = top == 0;
+        const bool atBottom = top + MAX_VISIBLE >= BuildableCount;
+        if (UpButton[ID].Is_Disabled() != atTop) {
+            if (atTop)
+                UpButton[ID].Disable();
+            else
+                UpButton[ID].Enable();
+        }
+        if (DownButton[ID].Is_Disabled() != atBottom) {
+            if (atBottom)
+                DownButton[ID].Disable();
+            else
+                DownButton[ID].Enable();
+        }
+#endif
         UpButton[ID].Draw_Me(true);
         DownButton[ID].Draw_Me(true);
 

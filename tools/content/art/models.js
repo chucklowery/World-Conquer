@@ -166,18 +166,30 @@ function tankTurret(){
 // Light vehicle (JEEP): fast four-wheeler with an open cab and a pintle gun.
 function jeepBody(){
   return [
-    cyl([-4.2,-4.5,1.7],1.7,-5.6,-2.8,M.track,"x"),cyl([-4.2,4.5,1.7],1.7,-5.6,-2.8,M.track,"x"),
-    cyl([4.2,-4.5,1.7],1.7,2.8,5.6,M.track,"x"),cyl([4.2,4.5,1.7],1.7,2.8,5.6,M.track,"x"),
-    slope([-3.8,-7,1.5],[3.8,7,4],2.6,M.olive),
-    box([-3.8,-1,4],[3.8,0,6],M.steelDk),
-    box([-3,-2.5,4],[3,-1,5.5],M.glass),
-    box([-3.8,3,4],[3.8,6.5,4.8],M.house),
+    ...[-1,1].flatMap(side=>[-4.6,4.6].map(y=>
+      cyl([side*4.9,y,1.7],1.7,side*4.9-1.25,side*4.9+1.25,M.track,"x"))),
+    ...[-4.6,4.6].map(y=>cyl([0,y,1.7],0.55,-4,4,M.steelDk,"x")),
+    box([-2.6,-6,1],[2.6,6,2.6],M.oliveDk),
+    slope([-3.5,-7,2.3],[3.5,-2,4],2.6,M.olive),
+    // Two seats in an open well with a hoop behind them.
+    box([-2.8,-2.3,2.6],[2.8,2.8,3.2],M.track),
+    ...[-1,1].flatMap(side=>{
+      const x=side*1.65;
+      return [
+        box([x-0.66,-1,3.2],[x+0.66,0.8,4.1],M.steelDk),
+        box([x-0.66,0.45,4.1],[x+0.66,1.1,5.1],M.steelDk),
+        box([side*2.8-0.48,0.9,3.1],[side*2.8+0.48,1.9,6],M.steel),
+      ];
+    }),
+    box([-3.25,0.9,5.3],[3.25,1.9,6],M.steel),
+    box([-2.8,-2.6,4],[2.8,-2,5.4],M.glass),
+    box([-3.5,2.8,2.5],[3.5,6.5,4.8],M.house),
     // House-coloured hood panel: the rear deck alone showed the owner only
     // from behind.
     box([-3.2,-6.6,2.55],[3.2,-3,3.25],M.house),
     // Detail: wheel hubs, headlights, bumper, spare wheel, grille.
     ...D([
-      ...[[-5.65,-4.5],[-5.65,4.5],[5.65,-4.5],[5.65,4.5]].map(([x,y])=>cyl([x,y,1.7],0.7,x-0.1,x+0.1,M.steel,"x")),
+      ...[[-6.2,-4.6],[-6.2,4.6],[6.2,-4.6],[6.2,4.6]].map(([x,y])=>cyl([x,y,1.7],0.7,x-0.1,x+0.1,M.steel,"x")),
       sphere([-2.6,-7.1,2.6],0.55,M.glass),sphere([2.6,-7.1,2.6],0.55,M.glass),
       box([-4,-7.6,1.2],[4,-7,1.8],M.steelDk),
       cyl([0,7.1,3.4],1.3,6.8,7.6,M.track,"y"),cyl([0,7.1,3.4],0.5,7.6,7.7,M.steel,"y"),
@@ -402,6 +414,14 @@ function refinery({lights=0,full=false,dump=0,siphon=-1}={}){
     box([20,-18,16],[32,-4,18],M.house),
     box([-12,14,1],[16,34,2],M.concDk),
     box([-10,16,2],[14,32,3+tilt],M.steelDk),
+    // Highlight the approach at map scale and signal the transfer at the bay.
+    ...[-12,14].flatMap(x=>[
+      box([x,15,2],[x+2,34,3.2],M.track),
+      ...stripes(x,16,x+2,34,3.2,3,"y"),
+    ]),
+    box([16,18,1],[20,22,4],M.steelDk),
+    box([16.3,18.3,4],[19.7,21.7,5.1],
+      siphon>=0?M.greenLt:dump>0?M.light:M.lightOff),
     // Unloading: the load heaps on the platform as the harvester tips it.
     ...(dump>0.05?[sphere([2,24,2+tilt*0.6],2.5+dump*3.5,M.crystal),sphere([-3,27,2+tilt*0.4],1.5+dump*2.5,M.crystal)]:[]),
     box([-4,-4,12],[10,4,14],M.glass),
@@ -419,7 +439,6 @@ function refinery({lights=0,full=false,dump=0,siphon=-1}={}){
       ...windows(20,32,14,8,12,3),
       ...vent(22,-12,18,2),...vent(30,-12,18,2),
       ...stripes(-12,34,16,35.2,1,2),
-      ...stripes(-13.2,14,-12,35.2,1,2,"y"),...stripes(16,14,17.2,35.2,1,2,"y"),
     ]),
   ];
 }

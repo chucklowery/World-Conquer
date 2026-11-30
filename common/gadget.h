@@ -140,6 +140,10 @@ public:
     */
     virtual void Disable(void);
     virtual void Enable(void);
+    bool Is_Disabled(void) const
+    {
+        return IsDisabled;
+    }
     virtual unsigned Get_ID(void) const
     {
         return 0;
