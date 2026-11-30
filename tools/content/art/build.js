@@ -356,8 +356,8 @@ function cameoFrames(scale=1){
     NUKE:b(m.powerPlant({phase:1}),"POWER PLANT",100),
     PROC:b(m.refinery(),"REFINERY",-30),
     PYLE:b(m.barracks({wave:2}),"BARRACKS",-20),
-    WEAP:b(m.factory({open:0}),"VEHICLE FACTORY",-30),
-    GTWR:b(m.guardTower(),"GUARD TOWER",-10),
+    WEAP:b(m.factory({open:1}),"VEHICLE FACTORY",-30),
+    GTWR:cameo(m.guardTower(),"GUARD TOWER",{scale,structure:true,power:-10,k:20}),
     FACT:b(m.constructionYard(),"CONST YARD",15),
     // Turned toward the viewer, so the header and the cab glass are in front.
     HARV:cameo(m.harvester(0),"HARVESTER",{scale,k:20}),

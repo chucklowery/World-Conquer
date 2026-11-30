@@ -131,6 +131,16 @@ console.log("PASS: "+Object.keys(roster).length+" roster files meet the engine f
 {
   const {hdFiles,HD_SCALE}=require("./build.js"),{encodeHD,decodeHD}=require("./hd.js");
   const sheets=hdFiles();
+  // Busy slots have a local badge. The rest of the portrait, including
+  // its label and power badge, must remain transparent to this overlay.
+  for(const busy of [roster["HCLOCK.SHP"][0],sheets["HCLOCK.HD2"].frames[0]]){
+    const scale=busy.width/64;
+    assert.ok(busy.pixels.includes(3));
+    assert.ok(busy.pixels.some(p=>p!==0&&p!==3));
+    assert.ok(busy.pixels.every((p,i)=>!p||
+      ((i%busy.width)>=49*scale&&i>=25*scale*busy.width&&i<38*scale*busy.width)),
+      "Busy lock obscures the portrait or labels outside its badge");
+  }
   const clock=sheets["HCLOCK.HD2"].frames[24];
   assert.ok(clock.pixels.every(p=>p===0||p===3),"HD clock must retain its ghost palette index");
   const tags=sheets["HPIPS.HD2"];

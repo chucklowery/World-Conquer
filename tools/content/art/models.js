@@ -286,10 +286,14 @@ function mcv(){
     // The deck panel carries the owner's colour (the band along the sides
     // alone read only up close).
     box([-4.5,-4,8],[1,7.5,8.6],M.houseDk),
-    cyl([3.5,6.3,8],1.1,8,9.9,M.steel),
-    box([2.8,-4,9],[4.2,7.4,9.9],M.steel),
-    box([2.9,-4,8],[4.1,-3,9],M.steelDk),
-    ...[[-1,-1],[1,-1],[-1,1],[1,1]].map(([sx,sy])=>box(sx<0?[-8.2,sy*7-1,0.6]:[7.2,sy*7-1,0.6],sx<0?[-7.2,sy*7+1,2]:[8.2,sy*7+1,2],M.steel)),
+    // Match the yard's crane, with a broad folded boom and a dark pivot.
+    cyl([3.1,6.1,8],1.8,8,10,M.steelDk),
+    box([1.9,-4.5,9],[4.5,6.4,10.5],CRANE),
+    box([2.4,-5,8.5],[4,-3.9,10],M.steelDk),
+    ...[-1,1].flatMap(side=>[-7,7].flatMap(y=>[
+      box([side<0?-8.2:5.4,y-1,1],[side<0?-5.4:8.2,y+1,2.4],M.steelDk),
+      box([side<0?-8.2:6.6,y-1.3,2.4],[side<0?-6.6:8.2,y+1.3,3.1],CRANE),
+    ])),
     // Detail: deck seams, folded wall panels, cab lights, track links.
     ...D([
       ...seams(-4.5,-4,1,7.5,8.6,2.2,"x",M.concrete),
@@ -449,23 +453,31 @@ function factory({open=0,doorOnly=false,damaged=false}={}){
   const door=[];
   const h=10*(1-open);
   if(h>0.4){
-    door.push(box([-14,24,2+10-h],[14,26,12],damaged?{ramp:"steel",lo:11,hi:15}:M.steelDk));
-    if(damaged)for(const x of [-9,-2,6])door.push(box([x,26,Math.max(2+10-h,4)],[x+2.5,26.3,12],M.burnt));
+    const bottom=12-h;
+    door.push(box([-14,24,bottom],[14,26,12],damaged?M.steelDk:M.steel));
+    if(damaged)for(const x of [-9,-2,6])door.push(box([x,26,Math.max(bottom,4)],[x+2.5,26.3,12],M.burnt));
+    // The lower rail moves with the shutter and stays visible against the bay.
+    door.push(box([-14,26,bottom],[14,26.6,Math.min(bottom+1.4,12)],damaged?M.track:M.olive));
   }
   if(doorOnly)return door;
   return [
     pad(72,72),
-    box([-32,-24,1],[32,24,12],M.concrete,{roof:false}),
+    // Split the hall around the bay so the raised shutter reveals a recess.
+    box([-32,-24,1],[32,13,12],M.concrete,{roof:false}),
+    box([-32,13,1],[-14,24,12],M.concrete,{roof:false}),
+    box([14,13,1],[32,24,12],M.concrete,{roof:false}),
+    box([-14,13,1],[14,13.5,12],M.track,{roof:false}),
+    box([-14,13.5,1],[14,26,1.5],M.steelDk,{roof:false}),
     box([-32,-24,12],[32,-21,13.5],M.house,{roof:false}),
     // Sawtooth roof: four ridges, each with a glazed south face.
     ...[0,1,2,3].flatMap(i=>{const y0=-19+i*10.25,y1=y0+10.25;
       const t=slope([-30,y0,12],[30,y1,16],12.4,{ramp:"steel",lo:5,hi:14});t.roof={min:[-30,y1-3,15.9],max:[30,y1,16]};
       // The glazing faces away from the light; keep it bright (lit inside).
       return [t,box([-29,y1,12.6],[29,y1+0.35,15.7],{ramp:"glass",lo:0,hi:2,spec:0.6})];}),
-    box([-16,24,1],[-14,30,13],M.olive),box([14,24,1],[16,30,13],M.olive),
-    box([-16,28,13],[16,30,14.5],M.house),
-    box([-14,25,1],[14,26,2],M.track),
-    box([-12,26,0.2],[12,34,1],M.concDk),
+    box([-17,23,1],[-14,28,13],M.steel),box([14,23,1],[17,28,13],M.steel),
+    box([-17,26,12],[17,28,14.5],M.house),
+    box([-14,26,1],[14,28,1.6],M.steel),
+    box([-12,28,1],[12,34,1.2],M.concDk),
     // Detail: roof trusses, skylight frames, vents, wall windows, hazard
     // stripes on the apron.
     ...D([
