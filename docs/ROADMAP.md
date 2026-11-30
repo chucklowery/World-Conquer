@@ -501,7 +501,9 @@ iterates quickly.
       weaknesses, signature units) in `docs/browser/R05_ORIGINAL_FACTIONS.md`;
       the rosters and INI match it.
 - [ ] **Roster expansion.** Support units, an anti-armour and an
-      anti-infantry option per faction; air and naval stay optional.
+      anti-infantry option per faction, followed by aircraft and scripted
+      water units. The [M7 mobile roster and implementation plan](browser/M7_MOBILE_ROSTER.md)
+      tracks all 47 mobile types and their rollout dependencies.
 - [ ] **AI difficulty.** Easy, normal and hard computer players through
       existing engine settings, offered in the skirmish dialog.
 - [ ] **Balance harness.** An AI-versus-AI CI job (both sides computer) runs

@@ -1,5 +1,8 @@
 # M2 roster slice — audited frame contracts
 
+The [M7 mobile roster and implementation plan](M7_MOBILE_ROSTER.md) tracks
+all 47 infantry, vehicle, and aircraft types alongside this audited slice.
+
 All art is generated placeholder geometry. Internal engine identifiers below
 are never shown to the player (display names come from the generated string
 table). Each minimum is the highest frame index the engine can request, plus
