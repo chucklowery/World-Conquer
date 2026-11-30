@@ -165,9 +165,9 @@ function infantryFrames(scale=1){
   seq(8,1,1,()=>({}));                                   // stand guard
   seq(16,6,6,(s,c)=>({walk:s/c}));                       // walk
   seq(64,8,8,s=>({aim:true,flash:s<2}));                 // fire
-  seq(128,2,2,s=>s===0?{kneel:true}:{prone:true});       // lie down
+  seq(128,2,2,s=>s===0?{kneel:true,aim:true}:{prone:true});       // lie down
   seq(144,4,4,(s,c)=>({prone:true,crawl:s/c}));          // crawl
-  seq(176,2,2,s=>s===0?{prone:true}:{kneel:true});       // get up
+  seq(176,2,2,s=>s===0?{prone:true}:{kneel:true,aim:true});       // get up
   seq(192,8,8,s=>({prone:true,flash:s<2}));              // prone / fire prone
   seq(256,16,0,(s,c)=>({walk:0,wave:s>4&&s<12?0.5:0}));  // idle 1
   seq(272,16,0,(s,c)=>({kneel:s>3&&s<12}));              // idle 2
@@ -341,7 +341,10 @@ function rosterFrames(scale=1){
   out["PROCMAKE.SHP"]=buildup(72,72,m.refinery(),16,scale);
   out["PYLEMAKE.SHP"]=buildup(48,48,m.barracks(),16,scale);
   out["WEAPMAKE.SHP"]=buildup(72,72,m.factory({open:0}),16,scale);
-  out["GTWRMAKE.SHP"]=buildup(24,24,m.guardTower(),12,scale);
+  const towerSize=24*scale;
+  const towerOptions={width:towerSize,height:towerSize,origin:[towerSize/2,towerSize/2],scale};
+  out["GTWRMAKE.SHP"]=Array.from({length:m.GUARD_TOWER_BUILD_FRAMES},(_,stage)=>
+    frame(towerSize,towerSize,render(m.guardTower(stage),towerOptions)));
   return out;
 }
 // Cameos for everything the roster can build (sidebar.cpp:1283-1303 picks

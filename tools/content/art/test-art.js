@@ -141,8 +141,22 @@ console.log("PASS: "+Object.keys(roster).length+" roster files meet the engine f
       ((i%busy.width)>=49*scale&&i>=25*scale*busy.width&&i<38*scale*busy.width)),
       "Busy lock obscures the portrait or labels outside its badge");
   }
+  const edge=require("./palette.js").rampIndex("steel",5);
+  for(const frames of [roster["HCLOCK.SHP"],sheets["HCLOCK.HD2"].frames]){
+    const scale=frames[0].width/64;
+    assert.ok(frames[24].pixels.includes(3)&&frames[24].pixels.includes(edge),
+      "Progress sweep needs a ghost fill and a visible leading edge");
+    assert.ok(frames.at(-1).pixels.every(p=>p===0),"Completed sweep must be clear");
+    for(const {width,pixels} of frames.slice(1)){
+      assert.ok(pixels.every((p,i)=>!p||((p===3||p===edge)&&i<38*scale*width&&
+        !(i<11*scale*width&&i%width>=39*scale))),"Progress sweep obscures cameo labels");
+    }
+  }
+  for(const [tower,build] of [[roster["GTWR.SHP"],roster["GTWRMAKE.SHP"]],
+      [sheets["GTWR.HD2"].frames,sheets["GTWRMAKE.HD2"].frames]]){
+    assert.deepEqual(build.at(-1),tower[0],"Guard Tower build-up must end on the idle sprite");
+  }
   const clock=sheets["HCLOCK.HD2"].frames[24];
-  assert.ok(clock.pixels.every(p=>p===0||p===3),"HD clock must retain its ghost palette index");
   const tags=sheets["HPIPS.HD2"];
   for(const i of [3,4]){
     const {width,pixels}=tags.frames[i],base=tags.base[i];
