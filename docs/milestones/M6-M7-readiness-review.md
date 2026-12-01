@@ -98,9 +98,12 @@ No item is started. The table shows what the code already provides.
 1. **Flaky `ai-match (map row 2)`, Long Valley.** "The MCV could not be
    deployed" at `cc1dbc2` (job 141924808942) and `32588a3`, after PR #75
    tried to fix edge starts. M6 adds save/reload and soak tests on the same
-   harness, so fix this first. Log every deploy attempt with the
-   `[browser-event]` placement result and pick cells with the engine's own
-   placement check, not screen positions.
+   harness, so fix this first. **Fixed (2026-12-01):** the cause was the
+   test's retry moves, fixed offsets towards the map centre. From Long
+   Valley's edge slots they all ended on the central crystal field or the
+   pond's beach. Retries now drive to sites chosen from the map's own
+   terrain (`browser/engine/deploy-sites.js`, tested by
+   `test-deploy-sites.js` against the CI history of 523 deploy attempts).
 2. **Flaky Firefox `browser-reach`**: "The harvester did not deliver a load"
    (runs 46202822965 and 46202808209 on 2026-11-28). It has not happened
    since the pack-loader change (PR #70). Watch it; don't fix it blind.
@@ -229,7 +232,7 @@ second part and gives a frame-time figure the HD budget item can cite.
 
 | Session | Scope | Gate |
 | --- | --- | --- |
-| **M6a** | Fix `ai-match` row 2. Implement ADR-0007: skirmish save and load, the session block, the save ID, sync after save, export and import | ADR-0007 decision 8 test green on `vanilla` |
+| **M6a** | Implement ADR-0007: skirmish save and load, the session block, the save ID, sync after save, export and import | ADR-0007 decision 8 test green on `vanilla` |
 | **M6b** | Input conflicts, `beforeunload`, tab pause, modal-loop audit test, nightly soak | Key-conflict test in all three browsers; soak within 5% |
 | **M6c** | Settings panel (HD toggle, scroll, volume, UI scale, key remap), order scheme option | Settings persist across reload; the right-click test passes |
 
@@ -338,10 +341,10 @@ the roadmap item.
 2. **Owner:** run the M5 playtest on the published site, plus the HD
    side-by-side sign-off. This unblocks M7, and the answers will reorder M7
    priorities.
-3. **Agent, in parallel with 2:** a short hygiene session: fix `ai-match`
-   row 2, refresh `docs/milestones/README.md` and the roadmap's "Current
-   state", and add the latest evidence for the post-d7a698e art passes.
-   Then **M6a**.
+3. **Agent, in parallel with 2:** a short hygiene session: refresh
+   `docs/milestones/README.md` and the roadmap's "Current state", and add
+   the latest evidence for the post-d7a698e art passes. (The `ai-match`
+   row 2 fix is done, section 3.1.) Then **M6a**.
 4. **M6b, then M6c.** Optionally run **S1** (the multiplayer spike) beside
    them; it is independent and de-risks M8.
 5. **M7a** once the playtest is in. Then

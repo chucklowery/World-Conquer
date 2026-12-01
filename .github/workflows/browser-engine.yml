@@ -121,6 +121,7 @@ jobs:
           node browser/engine/test-asset-import.js
           node browser/engine/test-original-asset.js
           node browser/engine/test-wireframe-asset.js
+          node browser/engine/test-deploy-sites.js
       - name: Verify original content pipeline
         run: |
           node tools/content/test-build.js
