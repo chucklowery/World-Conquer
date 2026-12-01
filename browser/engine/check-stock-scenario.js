@@ -179,32 +179,48 @@ async function playMatch(page,{clickGame,screenshot,logText,playerHouse,canvas})
   }
   // Build a structure through the sidebar and place it next to the yard.
   async function buildStructure(name,readyTimeout){
-    const since=(await logText()).length;
+    const yardLost=new RegExp("\\[browser-event\\] killed name=FACT house="+esc(playerHouse)+"\\b");
+    const requireYard=log=>{
+      if(yardLost.test(log))throw Error("Construction yard was destroyed while building or placing "+name);
+    };
+    const before=await logText();
+    requireYard(before);
     await clickCameo(name,"Build "+name);
-    if(!await waitEvent("\\[browser-event\\] ready name="+name+" house="+playerHouse,readyTimeout,since))
+    const ready="\\[browser-event\\] ready name="+name+" house="+playerHouse;
+    if(!await waitEvent(ready+"|"+yardLost.source,readyTimeout,before.length))
       throw Error(name+" did not finish building");
+    requireYard(await logText());
     const [yx,yy,yardCell]=await centreOn("h","FACT");
-    await clickCameo(name,"Place "+name);           // enters placement mode
+    // Keep one cursor for placement. An event may arrive between clicks.
+    const placementSince=(await logText()).length;
+    const placed=new RegExp("\\[browser-event\\] placed name="+name+" house="+playerHouse);
+    await clickCameo(name,"Place "+name);
     await page.waitForTimeout(500);
-    let tried=0;
+    let tried=0,offset;
     // Two passes: units and the harvester standing on cells also make a spot
     // illegal, and they move on, so a full ring search is repeated once
     // after a pause.
+    search:
     for(let pass=0;pass<2;pass++){
       if(pass){step("placement-retry",{object:name,tried});await page.waitForTimeout(15000);}
       for(const [cx,cy] of placementOffsets(yardCell)){
         const x=yx+cx*24,y=yy+cy*24;
         if(x<12||x>468||y<28||y>388)continue;
+        const log=await logText();
+        if(placed.test(log.slice(placementSince)))break search;
+        requireYard(log);
         tried++;
-        const at=(await logText()).length;
+        offset=[cx,cy];
         await clickGame(x,y,"Place "+name+" at "+cx+","+cy);
-        if(await waitEvent("\\[browser-event\\] placed name="+name+" house="+playerHouse,1200,at)){
-          step("placed",{object:name,offset:[cx,cy],tried});
-          return;
-        }
+        if(await waitEvent(placed.source+"|"+yardLost.source,1200,placementSince))break search;
       }
     }
-    throw Error("Could not find a legal place for "+name+" ("+tried+" spots tried)");
+    const log=await logText();
+    if(!placed.test(log.slice(placementSince))){
+      requireYard(log);
+      throw Error("Could not find a legal place for "+name+" ("+tried+" spots tried)");
+    }
+    step("placed",{object:name,offset,tried});
   }
   const credits=async()=>{const m=lastMatch(await logText(),new RegExp("\\[browser-event\\] credits house="+playerHouse+" value=(\\d+)","g"));return m?Number(m[1]):null;};
 
@@ -215,6 +231,9 @@ async function playMatch(page,{clickGame,screenshot,logText,playerHouse,canvas})
   const harvestSince=(await logText()).length;
   const creditsBeforeHarvest=await credits();
   await buildStructure("PROC",STEP_MS);             // the refinery brings a harvester
+  // Reserve the factory's 3x3 footprint early and let the harvester work
+  // while the factory builds. The refinery unlocks it as soon as it is placed.
+  await buildStructure("WEAP",STEP_MS);
   await buildStructure("PYLE",STEP_MS);
   // Infantry from the barracks (units strip).
   let since=(await logText()).length;
@@ -227,7 +246,6 @@ async function playMatch(page,{clickGame,screenshot,logText,playerHouse,canvas})
   const unload=lastMatch((await logText()).slice(harvestSince),new RegExp("\\[browser-event\\] harvest-unload house="+playerHouse+" value=(\\d+)","g"));
   step("harvest-unload",{value:Number(unload[1])});
   // A vehicle from the vehicle factory.
-  await buildStructure("WEAP",STEP_MS);
   since=(await logText()).length;
   const vehicle=(await slot("JEEP"))?"JEEP":(await slot("MTNK"))?"MTNK":null;
   if(!vehicle)throw Error("No vehicle is buildable after the vehicle factory");

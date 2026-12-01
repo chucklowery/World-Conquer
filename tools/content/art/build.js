@@ -254,9 +254,13 @@ function cameo(parts,label,{k,maxScale=3.2,scale:sc=1,structure=false,power}={})
   const scale=fit.s,cx=(x0+x1+1)/2-P/2,cy=(y0+y1+1)/2-P/2;
   const origin=[fit.b.x+fit.b.w/2-cx*scale,fit.b.y+fit.b.h/2-cy*scale];
   // Rasterize the object and panel at the output resolution. The labels
-  // retain their pixel font and logical positions at each scale.
+  // retain their pixel font and logical positions at each scale. Keep HD
+  // detail enabled when the portrait fits a large model into a small area.
   const SW=W*sc,SH=H*sc;
-  const art=render(parts,{width:SW,height:SH,origin:[origin[0]*sc,origin[1]*sc],heading:frameHeading(k),scale:scale*sc,samples:3});
+  const art=render(parts,{
+    width:SW,height:SH,origin:[origin[0]*sc,origin[1]*sc],heading:frameHeading(k),
+    scale:scale*sc,samples:3,detail:sc>1?true:undefined,
+  });
   const stripTop=H-STRIP-1;
   const plateAt=(x,y)=>{
     let bg=rampIndex("steel",13-Math.round(y/H*2));

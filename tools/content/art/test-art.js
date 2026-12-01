@@ -131,6 +131,13 @@ console.log("PASS: "+Object.keys(roster).length+" roster files meet the engine f
 {
   const {hdFiles,HD_SCALE}=require("./build.js"),{encodeHD,decodeHD}=require("./hd.js");
   const sheets=hdFiles();
+  // The factory is fitted below 2 pixels per model unit even in the HD
+  // portrait. That fit still needs to draw the authored detail.
+  const factory=require("./models.js").factory({open:1}).filter(p=>!p.detail);
+  const [factoryWithoutDetail]=require("./build.js").cameo(factory,"VEHICLE FACTORY",
+    {scale:HD_SCALE,structure:true,power:-30});
+  assert.ok(sheets["WEAPICNH.HD2"].frames[0].pixels.some((p,i)=>p!==factoryWithoutDetail.pixels[i]),
+    "The HD factory cameo is missing model detail");
   // Busy slots have a local badge. The rest of the portrait, including
   // its label and power badge, must remain transparent to this overlay.
   for(const busy of [roster["HCLOCK.SHP"][0],sheets["HCLOCK.HD2"].frames[0]]){
