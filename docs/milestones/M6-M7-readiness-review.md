@@ -12,7 +12,7 @@ changes proposed here.
 | M0–M4 | Done, with evidence lines | — |
 | M5 | CI and budget gate evidenced. **Player gate not run** (`PLAYTESTS.md` is empty) | Owner action: run the playtest |
 | HD track | 7 of 9 items done. The budget is half met (first visit fine; frame time with full redraws not measured in three browsers). No play-view toggle. No owner side-by-side sign-off | Two small items left; fold the toggle into M6 |
-| **M6** | Not started | **Yes, now.** It is Platform work, parallel with M5, and touches different files. One engine finding below needs an ADR first |
+| **M6** | **Implemented (2026-12-01)**: saves (ADR-0007), input, tab pause, dialog audit, soak, settings and right-click orders (ADR-0009); see section 4.8 | CI evidence on `vanilla` and the M6 player gate remain |
 | S1 | Not started | Yes, any time; nothing blocks it |
 | **M7** | Planning only: the mobile roster plan (PR #77). Nothing implemented | **Not yet.** It waits on the M5 player gate, which the roadmap requires. (Where balance numbers live is decided: ADR-0008, section 5.1.) |
 
@@ -238,6 +238,18 @@ second part and gives a frame-time figure the HD budget item can cite.
 
 The M6 player gate ("no lost input, no accidental navigation") rides on the
 next playtest, so run M6b before the M7 playtest at the latest.
+
+### 4.8 Status (2026-12-01)
+
+M6a, M6b and M6c were done together on `claude/vibrant-archimedes-hjyfo8`,
+built and tested locally first (Emscripten 3.1.68 from its official image).
+New CI jobs: `save-match`, `input-match`, `settings-match` and, on pushes to
+`vanilla` and manual runs, `soak`. Beyond the plan, the tests found and the
+work fixed three faults players would have hit: a freeze when loading from
+the main menu (music search), lost focus after switching browser tabs (no
+sidebar or dialogs), and invisible audio and slider buttons. The roadmap's
+M6 section records each item; its evidence line follows the first green
+`vanilla` run.
 
 ## 5. M7 guide
 

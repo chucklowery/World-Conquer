@@ -765,6 +765,20 @@ int Main_Menu(unsigned int timeout)
     Fancy_Text_Print(TXT_NONE, 0, 0, CC_GREEN, TBLACK, TPF_CENTER | TPF_6PT_GRAD | TPF_USE_GRAD_PAL | TPF_NOSHADOW);
 #ifdef __EMSCRIPTEN__
     std::printf("[browser-game] menu.stage=buttons-initialized\n");
+    // Test log: the centre of each main menu button (640x400 game
+    // coordinates), so the browser tests click the real controls.
+    std::printf("[browser-event] main-menu start=%d,%d load=%d,%d multi=%d,%d intro=%d,%d exit=%d,%d\n",
+                startbtn.X + startbtn.Width / 2,
+                startbtn.Y + startbtn.Height / 2,
+                loadbtn.X + loadbtn.Width / 2,
+                loadbtn.Y + loadbtn.Height / 2,
+                multibtn.X + multibtn.Width / 2,
+                multibtn.Y + multibtn.Height / 2,
+                introbtn.X + introbtn.Width / 2,
+                introbtn.Y + introbtn.Height / 2,
+                exitbtn.X + exitbtn.Width / 2,
+                exitbtn.Y + exitbtn.Height / 2);
+    std::fflush(stdout);
 #endif
     while (Get_Mouse_State() > 0) {
         Show_Mouse();

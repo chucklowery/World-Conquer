@@ -23,6 +23,23 @@ const REQUIREMENTS=path.join(ROOT,"game/content/pack/boot-requirements.json");
 const FONT_INK={"12GRNGRD.FNT":4,"12GREEN.FNT":4,"GRAD6FNT.FNT":14,"SCOREFNT.FNT":14};
 const LABELS={
   TXT_NONE:"",
+  // M6 save and load screens (ADR-0007).
+  TXT_LOAD_BUTTON:"Load",
+  TXT_SAVE_BUTTON:"Save",
+  TXT_DELETE_BUTTON:"Delete",
+  TXT_DELETE_MISSION:"Delete Game",
+  TXT_EMPTY_SLOT:"(New save)",
+  TXT_MISSION_DESCRIPTION:"Name this save:",
+  TXT_MUSTENTER_DESCRIPTION:"Please name the save first.",
+  TXT_GAME_WAS_SAVED:"Game saved.",
+  TXT_ERROR_SAVING_GAME:"The game could not be saved.",
+  TXT_LOADING:"Loading...",
+  TXT_ERROR_LOADING_GAME:"The game could not be loaded.",
+  TXT_OBSOLETE_SAVEGAME:"This save is from another version of the game and cannot be loaded.",
+  TXT_NO_SAVES:"There are no saved games.",
+  TXT_DELETE_FILE_QUERY:"Delete this saved game?",
+  TXT_SPACE_CANT_SAVE:"There is not enough space to save.",
+  TXT_OLD_GAME:"(Other version) ",
   TXT_CREDIT_FORMAT:"Credits: %d",
   TXT_START_NEW_GAME:"New Game",
   TXT_TIBERIUM_ON:"Crystal regrows",

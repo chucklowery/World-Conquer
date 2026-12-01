@@ -52,6 +52,18 @@ body.play-view>*:not(#play-view){display:none!important}
 #play-view .play-how h3{font-size:.95rem;margin:14px 0 4px}
 #play-view .roster{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 18px;margin:6px 0 0;padding:0;list-style:none;color:#b8c8d8;line-height:1.5}
 #play-view .roster b{color:#edf4fa}
+#play-view .saves{margin-top:12px;padding:10px 16px;background:#1b2736;border:1px solid #394d60;border-radius:10px}
+#play-view .saves summary{cursor:pointer;font-weight:600}
+#play-view .saves ul{list-style:none;margin:8px 0;padding:0}
+#play-view .saves li{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:4px 0;border-top:1px solid #2b3b4c}
+#play-view .saves li span{flex:1 1 200px;color:#b8c8d8}
+#play-view .saves label.file-button{display:inline-block;cursor:pointer;padding:6px 12px;border:1px solid #516276;border-radius:6px}
+#play-view .settings-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px 20px;margin:8px 0}
+#play-view .settings-grid label{display:flex;flex-direction:column;gap:4px;color:#b8c8d8}
+#play-view .settings-grid label.check{flex-direction:row;align-items:center}
+#play-view table.keys{border-collapse:collapse;margin:6px 0 10px}
+#play-view table.keys td{padding:3px 10px 3px 0;color:#b8c8d8}
+#play-view table.keys button{min-width:96px}
 #play-view kbd{font:600 .8rem ui-monospace,Consolas,monospace;padding:1px 5px;border:1px solid #516276;border-radius:4px;background:#0d1723}
 </style>
 </head>
@@ -67,6 +79,39 @@ body.play-view>*:not(#play-view){display:none!important}
 <input type="range" id="audio-volume" min="0" max="100" step="5" value="80" aria-label="Sound volume">
 <span class="note" id="audio-note">Sound starts after your first click.</span>
 </div>
+<details class="saves" id="settings-panel">
+<summary>Settings</summary>
+<p class="note" id="settings-note">Game settings are kept in this browser and apply when you press Play. During a match they are locked; reload the page to change them (save first). Volume is set with the Sound controls above.</p>
+<div class="settings-grid">
+<label>Orders
+<select id="set-orders">
+<option value="classic">Classic: left-click selects and gives orders</option>
+<option value="right">Right-click gives orders, left-click selects</option>
+</select></label>
+<label>Scroll speed
+<input type="range" id="set-scroll" min="1" max="7" step="1" aria-describedby="set-scroll-value"><span class="note" id="set-scroll-value"></span></label>
+<label>Game size
+<select id="set-size">
+<option value="full">Full width</option>
+<option value="fit">Fit the window</option>
+<option value="75">75%</option>
+<option value="50">50%</option>
+</select></label>
+<label class="check"><input type="checkbox" id="set-hd"> High-resolution sprites</label>
+</div>
+<h3>Keys</h3>
+<p class="note">Click a key, then press the new one (Esc cancels). Groups: <kbd>Ctrl</kbd>+number creates a group and the number selects it; where the browser keeps <kbd>Ctrl</kbd>+number for its tabs, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+number creates the group too.</p>
+<table class="keys" id="set-keys"></table>
+<button type="button" id="set-reset">Restore default settings</button>
+</details>
+<details class="saves" id="saves-panel">
+<summary>Saved games</summary>
+<p class="note">Save and load from the game's options menu (<kbd>Esc</kbd>, then Save or Load). Saves stay in this browser. Export a save to keep a copy or move it to another browser. Until version 1.0, an update to the game can make older saves unloadable.</p>
+<ul id="saves-list"><li><span>No saved games yet.</span></li></ul>
+<label class="file-button" for="saves-import">Import a save…</label>
+<input type="file" id="saves-import" hidden>
+<span class="note" id="saves-note" role="status" aria-live="polite"></span>
+</details>
 <div class="play-how" id="how-to-play">
 <strong>How to play</strong>
 <p class="note" style="margin:4px 0 0">Goal: destroy every enemy building and unit. You lose if all of yours are destroyed.</p>
@@ -257,6 +302,7 @@ body.play-view>*:not(#play-view){display:none!important}
       // Largest size with the game's aspect ratio that fits the screen.
       const w = canvas.width || 640, h = canvas.height || 400;
       const scale = Math.min(gameFrame.clientWidth / w, gameFrame.clientHeight / h);
+      canvas.style.maxWidth = "none";  // the Settings game size is for the page only
       canvas.style.width = Math.floor(w * scale) + "px";
       canvas.style.height = Math.floor(h * scale) + "px";
       canvas.style.aspectRatio = "auto";
@@ -271,6 +317,7 @@ body.play-view>*:not(#play-view){display:none!important}
     if (canvas.width && canvas.height)
       canvas.style.aspectRatio = canvas.width + " / " + canvas.height;
     canvas.dataset.devicePixelRatio = String(window.devicePixelRatio || 1);
+    applySize();
   }
   window.addEventListener("resize", sizeStockCanvas);
   // Full screen: Alt+Enter, F12 or the Full screen button. The keys are
@@ -354,9 +401,67 @@ body.play-view>*:not(#play-view){display:none!important}
     pointerToggle.textContent = "Pointer lock: " + (locked ? "on" : "off");
     pointerToggle.setAttribute("aria-pressed", String(locked));
   });
+  // M6: while the tab is hidden a single-player game pauses (the engine
+  // reads Module.WCPaused each frame; browser/engine/browser_pause.cpp) and
+  // its sound is suspended. Both resume when the tab is shown again.
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden && document.body.dataset.mode === "game")
-      report("[browser-game] tab hidden; no stock pause API exposed");
+    if (document.body.dataset.mode !== "game") return;
+    const hidden = document.hidden;
+    if (window.Module) window.Module.WCPaused = hidden;
+    for (const ctx of window.WCAudio.contexts) {
+      const change = hidden ? ctx.suspend && ctx.suspend() : ctx.resume && ctx.resume();
+      if (change && change.catch) change.catch(() => {});
+    }
+    report("[browser-game] tab " + (hidden ? "hidden; game paused" : "visible; game resumed"));
+  });
+  // M6: no browser shortcut fires while the game has the keyboard (the
+  // canvas, or the page itself, has focus; never a form field). The engine
+  // still receives every key: only the browser's default action is stopped.
+  // Some keys stay with the browser whatever a page does (Ctrl+W, Ctrl+T,
+  // Ctrl+N and Ctrl+Tab; more in full screen with Keyboard Lock). Group keys:
+  // Ctrl+number creates a group, and Ctrl+Shift+number does the same (the
+  // engine's Ctrl wins) where a browser keeps Ctrl+number for its tabs.
+  const BLOCKED_CODES = new Set(["F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","Backspace","Tab",
+    "PageUp","PageDown","Home","End","Slash","Quote","ContextMenu","AltLeft","AltRight","MetaLeft","MetaRight"]);
+  const BLOCKED_WITH_CTRL = new Set(["KeyS","KeyP","KeyF","KeyG","KeyD","KeyR","KeyU","KeyO","KeyH","KeyJ","KeyL",
+    "KeyK","KeyE","KeyB","KeyA","Equal","Minus","NumpadAdd","NumpadSubtract","Digit0","Digit1","Digit2",
+    "Digit3","Digit4","Digit5","Digit6","Digit7","Digit8","Digit9"]);
+  function gameHasKeyboard(target) {
+    if (document.body.dataset.mode !== "game") return false;
+    const el = target || document.activeElement;
+    if (!el || el === document.body || el === document.documentElement) return true;
+    if (el === canvas) return true;
+    return false;
+  }
+  function blockedShortcut(event) {
+    if (BLOCKED_CODES.has(event.code)) return true;
+    if ((event.ctrlKey || event.metaKey) && BLOCKED_WITH_CTRL.has(event.code)) return true;
+    if (event.altKey && /^(Digit\d|Key[A-Z])$/.test(event.code)) return true;  // menus and Alt+number tabs
+    return false;
+  }
+  for (const type of ["keydown", "keyup"]) {
+    window.addEventListener(type, event => {
+      if (event.defaultPrevented || !gameHasKeyboard(event.target)) return;
+      if (blockedShortcut(event)) event.preventDefault();
+    }, { capture: true });
+  }
+  // Ctrl/Meta + wheel and touchpad pinch zoom the page; plain wheel is the
+  // engine's sidebar scroll.
+  window.addEventListener("wheel", event => {
+    if (document.body.dataset.mode === "game" && (event.ctrlKey || event.metaKey)) event.preventDefault();
+  }, { passive: false, capture: true });
+  // Mouse back/forward buttons navigate the history; middle-click starts
+  // autoscroll on some systems.
+  for (const type of ["mousedown", "mouseup", "auxclick"]) {
+    canvas.addEventListener(type, event => { if (event.button >= 1) event.preventDefault(); });
+  }
+  // Leaving the page during a match asks first (the browser's own prompt).
+  let matchRunning = false;
+  window.WCMatchRunning = () => matchRunning;
+  window.addEventListener("beforeunload", event => {
+    if (!matchRunning) return;
+    event.preventDefault();
+    event.returnValue = "";
   });
   const count = document.getElementById("file-count");
   let ready = false;
@@ -386,6 +491,11 @@ body.play-view>*:not(#play-view){display:none!important}
   function report(message, isError) {
     const value = String(message);
     WCAssetAuditParser.collect(window.WCAssetAudit, value);
+    // M6 (ADR-0007): write a new save to IndexedDB at once, not at the next
+    // 15 s sync, so a reload straight after saving keeps it.
+    if (value.startsWith("[browser-event] saved slot=")) savesChanged("saved");
+    if (value.startsWith("[browser-event] scenario-start ") || value.startsWith("[browser-event] loaded slot=")) matchRunning = true;
+    else if (value.startsWith("[browser-event] match-end ")) matchRunning = false;
     if (window.WCAssetAudit.fatal) status("Engine fatal: " + window.WCAssetAudit.fatal, "error");
     log.textContent += (isError ? "[error] " : "") + value + "\n";
     log.scrollTop = log.scrollHeight;
@@ -427,6 +537,7 @@ body.play-view>*:not(#play-view){display:none!important}
     controls();
     document.body.dataset.mode = mode;
     if (mode === "game") {
+      renderSettings();
       sizeStockCanvas();
       requestAnimationFrame(sizeStockCanvas);
     }
@@ -504,10 +615,14 @@ body.play-view>*:not(#play-view){display:none!important}
       }
       assetReady = true;
       loadingAssets = false;
+      // M6 (ADR-0007): the build identity stored in every save, so a save
+      // from another engine or data pack is refused with a message.
+      const saveId = await computeSaveId(loaded.manifest);
       // CI tests may set window.WCTestArgs (an init script) to pass engine
       // flags such as --browser-test-hooks; the page itself never sets it.
+      // They come last, so a test can override the save id.
       const testArgs = Array.isArray(window.WCTestArgs) ? window.WCTestArgs.map(String) : [];
-      run(testArgs, "game");
+      run((saveId ? ["--save-id=" + saveId] : []).concat(testArgs), "game");
     } catch (error) {
       report("[browser-game] pack load failed: " + error.message, true);
       status("The game data could not be loaded (" + error.message + "). Check your connection and reload the page.", "error");
@@ -579,6 +694,244 @@ body.play-view>*:not(#play-view){display:none!important}
       report("[browser-game] user persistence unavailable: " + error.message, true);
     }
   }
+  // M6 saves (ADR-0007). The engine writes SAVEGAME.NNN into /game/user,
+  // which is on IDBFS. The id is the first 16 hex digits of the engine's
+  // SHA-256 (site.json on the published site, else hashed here) and of a
+  // SHA-256 over the data pack's file list (pack.json: path and SHA-256).
+  async function computeSaveId(manifest) {
+    const subtle = window.crypto && window.crypto.subtle;
+    if (!subtle || !manifest || !Array.isArray(manifest.files)) return null;
+    const hex = buffer => Array.from(new Uint8Array(buffer), b => b.toString(16).padStart(2, "0")).join("");
+    try {
+      let engine = null;
+      try {
+        const response = await fetch("site.json", { cache: "no-cache" });
+        if (response.ok) {
+          const entry = ((await response.json()).files || []).find(f => f.path === "vanillatd.wasm");
+          if (entry && /^[0-9a-f]{64}$/i.test(entry.sha256)) engine = entry.sha256.toLowerCase();
+        }
+      } catch (_) {}
+      if (!engine) {
+        const response = await fetch("vanillatd.wasm");
+        if (!response.ok) throw Error("engine file " + response.status);
+        engine = hex(await subtle.digest("SHA-256", await response.arrayBuffer()));
+      }
+      const listing = manifest.files.map(f => f.path + " " + String(f.sha256).toLowerCase()).sort().join("\n");
+      const data = hex(await subtle.digest("SHA-256", new TextEncoder().encode(listing)));
+      return engine.slice(0, 16) + data.slice(0, 16);
+    } catch (error) {
+      report("[browser-game] save id unavailable: " + error.message, true);
+      return null;
+    }
+  }
+  const SAVE_DIR = "/game/user";
+  const savesList = document.getElementById("saves-list");
+  const savesNote = document.getElementById("saves-note");
+  const savesImport = document.getElementById("saves-import");
+  function saveNames() {
+    try { return Module.FS.readdir(SAVE_DIR).filter(n => /^savegame\.\d{3}$/i.test(n)).sort(); }
+    catch (_) { return []; }
+  }
+  function saveDescription(name) {
+    // The file starts with the player's description (40 characters, CR LF).
+    const head = Module.FS.readFile(SAVE_DIR + "/" + name).subarray(0, 44);
+    return new TextDecoder("latin1").decode(head).split(/[\r\n\0\x1a]/)[0].trim() || name;
+  }
+  function renderSaves() {
+    if (!Module.FS) return;
+    const names = saveNames();
+    savesList.replaceChildren();
+    if (!names.length) {
+      const empty = document.createElement("li");
+      empty.innerHTML = "<span>No saved games yet.</span>";
+      savesList.append(empty);
+      return;
+    }
+    for (const name of names) {
+      const item = document.createElement("li");
+      const label = document.createElement("span");
+      try { label.textContent = saveDescription(name) + " (slot " + name.slice(-3) + ")"; }
+      catch (_) { label.textContent = name; }
+      const exportButton = document.createElement("button");
+      exportButton.type = "button";
+      exportButton.textContent = "Export";
+      exportButton.addEventListener("click", () => exportSave(name));
+      item.append(label, exportButton);
+      savesList.append(item);
+    }
+  }
+  function exportSave(name) {
+    const data = Module.FS.readFile(SAVE_DIR + "/" + name);
+    const url = URL.createObjectURL(new Blob([data], { type: "application/octet-stream" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "World-Conquer-" + name.toUpperCase();
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    report("[browser-event] save-exported name=" + name);
+  }
+  function savesChanged(what) {
+    syncUser(false).then(() => report("[browser-game] saves synced after " + what),
+      error => report("[browser-game] saves sync: " + error.message, true)).finally(renderSaves);
+  }
+  savesImport.addEventListener("change", async () => {
+    const file = savesImport.files && savesImport.files[0];
+    savesImport.value = "";
+    if (!file) return;
+    try {
+      if (!Module.FS) throw Error("the game is still loading");
+      if (file.size < 64 || file.size > 32 * 1024 * 1024) throw Error("that file is not a World-Conquer save");
+      const head = new TextDecoder("latin1").decode(new Uint8Array(await file.slice(0, 44).arrayBuffer()));
+      if (!/\r\n/.test(head)) throw Error("that file is not a World-Conquer save");
+      const used = new Set(saveNames().map(n => n.slice(-3)));
+      let slot = 0;
+      while (slot < 100 && used.has(String(slot).padStart(3, "0"))) slot++;
+      if (slot >= 100) throw Error("there are already 100 saves; delete one in the game first");
+      const name = "SAVEGAME." + String(slot).padStart(3, "0");
+      Module.FS.writeFile(SAVE_DIR + "/" + name, new Uint8Array(await file.arrayBuffer()));
+      savesNote.textContent = "Imported as slot " + name.slice(-3) + ". Load it from the game's options menu.";
+      report("[browser-event] save-imported name=" + name);
+      savesChanged("import");
+    } catch (error) {
+      savesNote.textContent = "Could not import: " + error.message + ".";
+    }
+  });
+  document.getElementById("saves-panel").addEventListener("toggle", renderSaves);
+
+  // M6 settings. Engine settings live in /game/user/conquer.ini (IndexedDB),
+  // which the engine reads when it starts (options.cpp, settings.cpp); the
+  // panel edits that file and is locked while a match runs, so the engine
+  // and the panel never write it at the same time. The game size is the
+  // page's own (localStorage).
+  const INI_PATH = "/game/user/conquer.ini";
+  // Engine key codes are SDL scancodes (common/wwkeyboard.h), which follow
+  // KeyboardEvent.code.
+  const SCANCODES = {Enter:40,Escape:41,Backspace:42,Tab:43,Space:44,Minus:45,Equal:46,BracketLeft:47,BracketRight:48,
+    Backslash:49,Semicolon:51,Quote:52,Backquote:53,Comma:54,Period:55,Slash:56,Insert:73,Home:74,PageUp:75,
+    Delete:76,End:77,PageDown:78,ArrowRight:79,ArrowLeft:80,ArrowDown:81,ArrowUp:82};
+  for (let i = 0; i < 26; i++) SCANCODES["Key" + String.fromCharCode(65 + i)] = 4 + i;
+  for (let i = 1; i <= 9; i++) SCANCODES["Digit" + i] = 29 + i;
+  SCANCODES.Digit0 = 39;
+  for (let i = 1; i <= 12; i++) SCANCODES["F" + i] = 57 + i;
+  const CODE_OF = Object.fromEntries(Object.entries(SCANCODES).map(([code, n]) => [n, code]));
+  const keyLabel = code => code ? code.replace(/^Key|^Digit/, "").replace(/^Arrow/, "Arrow ") : "none";
+  // [SDLHotkeys] names and defaults (options.cpp).
+  const KEY_ACTIONS = [["KeyStop","Stop","KeyS"],["KeyGuard","Guard","KeyG"],["KeyScatter","Scatter","KeyX"],
+    ["KeyNext","Next unit","KeyN"],["KeyPrevious","Previous unit","KeyB"],["KeyFormation","Formation","KeyF"],
+    ["KeyHome1","Centre on selection","Home"],["KeyBase","Go to base","KeyH"],["KeyRepairToggle","Repair mode","KeyT"],
+    ["KeySellToggle","Sell mode","KeyY"],["KeyMapToggle","Radar map","KeyU"],["KeyQueueMove1","Queue a move","KeyQ"],
+    ["KeyOption1","Options menu","Escape"]];
+  function iniRead() {
+    const sections = new Map();
+    let text = "";
+    try { text = new TextDecoder("latin1").decode(Module.FS.readFile(INI_PATH)); } catch (_) {}
+    let current = null;
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.trim();
+      const head = /^\[([^\]]+)\]$/.exec(line);
+      if (head) { current = head[1]; if (!sections.has(current)) sections.set(current, new Map()); continue; }
+      const eq = line.indexOf("=");
+      if (current && eq > 0 && !line.startsWith(";")) sections.get(current).set(line.slice(0, eq).trim(), line.slice(eq + 1).trim());
+    }
+    return sections;
+  }
+  function iniWrite(sections) {
+    const out = [];
+    for (const [name, entries] of sections) {
+      out.push("[" + name + "]");
+      for (const [key, value] of entries) out.push(key + "=" + value);
+      out.push("");
+    }
+    Module.FS.writeFile(INI_PATH, out.join("\r\n"));
+  }
+  const iniGet = (ini, section, key, fallback) => (ini.get(section) && ini.get(section).has(key)) ? ini.get(section).get(key) : fallback;
+  function iniSet(ini, section, key, value) {
+    if (!ini.has(section)) ini.set(section, new Map());
+    ini.get(section).set(key, String(value));
+  }
+  const setOrders = document.getElementById("set-orders");
+  const setScroll = document.getElementById("set-scroll");
+  const setScrollValue = document.getElementById("set-scroll-value");
+  const setSize = document.getElementById("set-size");
+  const setHd = document.getElementById("set-hd");
+  const setKeys = document.getElementById("set-keys");
+  const setReset = document.getElementById("set-reset");
+  let capturing = null;
+  function renderSettings() {
+    if (!Module.FS) return;
+    const ini = iniRead();
+    setOrders.value = /^(1|yes|true)$/i.test(iniGet(ini, "Options", "RightClickOrders", "no")) ? "right" : "classic";
+    // ScrollRate 0 (fastest) to 6 (slowest); the slider shows speed 1-7.
+    const rate = Math.max(0, Math.min(6, Number(iniGet(ini, "Options", "ScrollRate", 4)) || 0));
+    setScroll.value = String(7 - rate);
+    setScrollValue.textContent = "Speed " + setScroll.value + " of 7";
+    setHd.checked = Number(iniGet(ini, "Video", "HDScale", 2)) !== 1;
+    setKeys.replaceChildren();
+    for (const [name, label, fallback] of KEY_ACTIONS) {
+      const value = Number(iniGet(ini, "SDLHotkeys", name, SCANCODES[fallback]));
+      const row = document.createElement("tr");
+      const what = document.createElement("td");
+      what.textContent = label;
+      const cell = document.createElement("td");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.key = name;
+      button.textContent = capturing === name ? "Press a key…" : keyLabel(CODE_OF[value]);
+      button.addEventListener("click", () => { capturing = name; renderSettings(); button.focus(); });
+      cell.append(button);
+      row.append(what, cell);
+      setKeys.append(row);
+    }
+    const locked = started && document.body.dataset.mode === "game";
+    for (const el of [setOrders, setScroll, setHd, setReset, ...setKeys.querySelectorAll("button")]) el.disabled = locked;
+  }
+  function changeSettings(change) {
+    if (!Module.FS || (started && document.body.dataset.mode === "game")) return;
+    const ini = iniRead();
+    change(ini);
+    iniWrite(ini);
+    syncUser(false).catch(() => {});
+    report("[browser-event] settings-saved " + [...(ini.get("Options") || new Map())].filter(([k]) => /RightClickOrders|ScrollRate/.test(k)).map(e => e.join("=")).join(" "));
+    renderSettings();
+  }
+  setOrders.addEventListener("change", () => changeSettings(ini => iniSet(ini, "Options", "RightClickOrders", setOrders.value === "right" ? "yes" : "no")));
+  setScroll.addEventListener("input", () => changeSettings(ini => iniSet(ini, "Options", "ScrollRate", 7 - Number(setScroll.value))));
+  setHd.addEventListener("change", () => changeSettings(ini => iniSet(ini, "Video", "HDScale", setHd.checked ? 2 : 1)));
+  setReset.addEventListener("click", () => changeSettings(ini => {
+    for (const [section, key] of [["Options","RightClickOrders"],["Options","ScrollRate"],["Video","HDScale"]])
+      if (ini.has(section)) ini.get(section).delete(key);
+    ini.delete("SDLHotkeys");
+  }));
+  window.addEventListener("keydown", event => {
+    if (!capturing) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const name = capturing;
+    capturing = null;
+    if (event.code !== "Escape" || name === "KeyOption1") {
+      if (SCANCODES[event.code] !== undefined) changeSettings(ini => iniSet(ini, "SDLHotkeys", name, SCANCODES[event.code]));
+      else { document.getElementById("settings-note").textContent = "That key cannot be used; pick a letter, digit, F-key or navigation key."; renderSettings(); }
+    } else renderSettings();
+  }, { capture: true });
+  // Game size: the canvas's share of the play view (fit: no taller than the window).
+  function applySize() {
+    let size = "full";
+    try { size = localStorage.getItem("wc-game-size") || "full"; } catch (_) {}
+    setSize.value = size;
+    canvas.style.maxWidth = size === "75" ? "75%" : size === "50" ? "50%" :
+      size === "fit" ? "calc((100vh - 24px) * " + ((canvas.width || 640) / (canvas.height || 400)) + ")" : "";
+    canvas.style.marginInline = size === "full" ? "" : "auto";
+    canvas.style.display = "block";
+  }
+  setSize.addEventListener("change", () => {
+    try { localStorage.setItem("wc-game-size", setSize.value); } catch (_) {}
+    applySize();
+    report("[browser-event] game-size " + setSize.value);
+  });
+  applySize();
+  document.getElementById("settings-panel").addEventListener("toggle", renderSettings);
   window.Module = {
     canvas,
     print: (...args) => report(args.join(" ")),
@@ -590,6 +943,8 @@ body.play-view>*:not(#play-view){display:none!important}
     },
     onRuntimeInitialized: async () => {
       await mountUser();
+      renderSaves();
+      renderSettings();
       ready = true;
       status("Runtime ready; select a mode", "ready");
       report("[browser] Real VanillaTD WASM runtime ready; game main() deferred.");

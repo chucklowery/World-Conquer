@@ -45,6 +45,9 @@
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #include "function.h"
+#ifdef WC_SKIRMISH_SAVES
+#include "browser/engine/save_session.h"
+#endif
 
 extern bool DLLSave(FileClass& file);
 extern bool DLLLoad(FileClass& file);
@@ -52,7 +55,7 @@ extern bool DLLLoad(FileClass& file);
 /*
 ********************************** Defines **********************************
 */
-#define SAVEGAME_VERSION                                                                                               \
+#define SAVEGAME_VERSION_STOCK                                                                                         \
     (DESCRIP_MAX + 0x01000003                                                                                          \
      + (sizeof(AircraftClass) + sizeof(AircraftTypeClass) + sizeof(AnimClass) + sizeof(AnimTypeClass)                  \
         + sizeof(BuildingClass) + sizeof(BuildingTypeClass) + sizeof(BulletClass) + sizeof(BulletTypeClass)            \
@@ -62,6 +65,13 @@ extern bool DLLLoad(FileClass& file);
         + sizeof(TerrainClass) + sizeof(TerrainTypeClass) + sizeof(UnitClass) + sizeof(UnitTypeClass)                  \
         + sizeof(MouseClass) + sizeof(CellClass) + sizeof(FactoryClass) + sizeof(BaseClass) + sizeof(LayerClass)       \
         + sizeof(Scen.BriefingText) + sizeof(Scen.Waypoint)))
+#ifdef WC_SKIRMISH_SAVES
+// ADR-0007: browser saves carry a session block after the version word, so
+// builds without it must refuse them (and the reverse).
+#define SAVEGAME_VERSION (SAVEGAME_VERSION_STOCK + WC_SAVE_SESSION_VERSION_BIAS)
+#else
+#define SAVEGAME_VERSION SAVEGAME_VERSION_STOCK
+#endif
 
 /***************************************************************************
  * Save_Game -- saves a game to disk                                       *
@@ -110,7 +120,15 @@ bool Save_Game(int id, char* descr)
     */
     sprintf(name, "SAVEGAME.%03d", id);
 
+#ifdef WC_SKIRMISH_SAVES
+    bool saved = Save_Game(name, descr);
+    if (saved) {
+        Browser_Log_Save_Event("saved", id);
+    }
+    return saved;
+#else
     return Save_Game(name, descr);
+#endif
 }
 
 /*
@@ -188,6 +206,13 @@ bool Save_Game(const char* file_name, const char* descr)
         file.Close();
         return (false);
     }
+#ifdef WC_SKIRMISH_SAVES
+    if (!Browser_Save_Session(file)) {
+        file.Close();
+        Decode_All_Pointers();
+        return (false);
+    }
+#endif
 
     Call_Back();
     /*
@@ -315,7 +340,15 @@ bool Load_Game(int id)
     */
     sprintf(name, "SAVEGAME.%03d", id);
 
+#ifdef WC_SKIRMISH_SAVES
+    bool loaded = Load_Game(name);
+    if (loaded) {
+        Browser_Log_Save_Event("loaded", id);
+    }
+    return loaded;
+#else
     return Load_Game(name);
+#endif
 }
 
 /*
@@ -365,6 +398,23 @@ bool Load_Game(const char* file_name)
         return (false);
     }
 
+#ifdef WC_SKIRMISH_SAVES
+    /*
+    **	ADR-0007: check the version and read the session block first, so that
+    **	Clear_Scenario, the map and houses and the fixups below all see the
+    **	saved game mode and skirmish settings. A save from another build is
+    **	refused before anything is cleared.
+    */
+    if (file.Read(&version, sizeof(version)) != sizeof(version) || version != SAVEGAME_VERSION) {
+        file.Close();
+        return (false);
+    }
+    if (!Browser_Load_Session(file, true, NULL)) {
+        file.Close();
+        return (false);
+    }
+#endif
+
     Call_Back();
     /*
     **	Clear the scenario so we start fresh; this calls the Init_Clear() routine
@@ -379,6 +429,7 @@ bool Load_Game(const char* file_name)
     */
     Clear_Scenario();
 
+#ifndef WC_SKIRMISH_SAVES
     /*
     **	Read in & verify the save-game ID code
     */
@@ -391,6 +442,7 @@ bool Load_Game(const char* file_name)
         file.Close();
         return (false);
     }
+#endif
 
     Call_Back();
     /*
@@ -1037,8 +1089,23 @@ bool Get_Savefile_Info(int id, char* buf, unsigned* scenp, HousesType* housep)
 
         if (version != SAVEGAME_VERSION) {
             file.Close();
+#ifdef WC_SKIRMISH_SAVES
+            Browser_Log_Save_Refused(id, "version");
+#endif
             return (false);
         }
+#ifdef WC_SKIRMISH_SAVES
+        // ADR-0007: a save from another build is not valid; the load dialog
+        // reports it with the obsolete-save message.
+        const char* why = NULL;
+        int side = *housep;
+        if (!Browser_Load_Session(file, false, &why, &side)) {
+            file.Close();
+            Browser_Log_Save_Refused(id, why);
+            return (false);
+        }
+        *housep = (HousesType)side;
+#endif
 
         file.Close();
 

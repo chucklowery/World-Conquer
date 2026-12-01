@@ -444,7 +444,8 @@ from HD sheets (`NAME.HD2`) where the page still shows what their blit left.
 - [ ] **Budgets:** first visit inside the M4 budget with all sheets;
       frame time with complete tactical redraws measured in all three
       browsers.
-- [ ] **Setting:** HD on/off in the play view (`[Video] HDScale`).
+- [x] **Setting:** HD on/off in the play view (`[Video] HDScale`), in the
+      M6 Settings panel.
 
 **Exit gate:** every roster object is drawn from its HD sheet in the
 default skirmish in Chromium, Firefox and WebKit, the strict skirmish and
@@ -453,26 +454,50 @@ budget jobs pass, and the owner signs off a side-by-side capture.
 ### M6: Persistence, controls and settings (2–4 sessions; parallel with M5)
 
 Track: Platform. It can run alongside M5 because it touches different files.
+Decisions: [ADR-0007](browser/DECISIONS.md#adr-0007-skirmish-saves-through-the-engines-own-save-and-load)
+(saves) and [ADR-0009](browser/DECISIONS.md#adr-0009-m6-input-tab-handling-and-order-scheme-in-the-browser-build)
+(input, tab handling, order scheme, settings).
 
-- [ ] **Saves.** The engine's own save/load, enabled in skirmish
+- [x] **Saves.** The engine's own save/load, enabled in skirmish
       ([ADR-0007](browser/DECISIONS.md#adr-0007-skirmish-saves-through-the-engines-own-save-and-load)),
       persisted to IndexedDB (IDBFS, already mounted on `/game/user`), with
       export and import of save files. Saves carry the engine and data
       identity, so a save from another build gives a clear message, not a
-      crash.
-- [ ] **Modal-loop audit** (moved from M1): every dialog, options screen and
-      save/load path yields to the browser; no stall over 250 ms.
-- [ ] **Browser input conflicts.** No browser shortcut fires during play:
+      crash. Done: `save-match` saves through the options menu, reloads the
+      page, loads from the main menu and finds the same credits and
+      structures, still a skirmish, with the computer building again; a
+      page reporting another build refuses the save. Fixed on the way: a
+      freeze in the music search after loading from the main menu.
+- [x] **Modal-loop audit** (moved from M1): every dialog, options screen and
+      save/load path yields to the browser; no stall over 250 ms. Done:
+      `input-match` opens options, controls, video, audio, save, load,
+      resign and quit with real clicks; each stalled 0 ms locally. The
+      audio dialog's buttons and every slider's end buttons had no art;
+      they are drawn now.
+- [x] **Browser input conflicts.** No browser shortcut fires during play:
       context menu, Ctrl+number group keys, Alt, F-keys, Backspace, wheel
       zoom. Groups work with both Ctrl and an alternative if a browser
-      reserves a key.
-- [ ] **Order scheme option.** An option for right-click orders and
+      reserves a key. Done in the page (ADR-0009): 33 shortcut keys,
+      Ctrl+wheel and the mouse back/forward buttons are checked in
+      `input-match`; Ctrl+Shift+number also creates a group; leaving during
+      a match asks first.
+- [x] **Order scheme option.** An option for right-click orders and
       left-click select, alongside the engine's original scheme, behind an
       engine setting (an engine change, justified case by case per ADR-0003).
-- [ ] **Settings.** Key remapping, scroll speed, UI scale, fullscreen,
-      volume; stored with the saves.
-- [ ] **Tab handling.** The game pauses when the tab is hidden in
+      Done: `[Options] RightClickOrders`, off by default (ADR-0009);
+      `settings-match` moves and deploys the MCV with right clicks.
+- [x] **Settings.** Key remapping, scroll speed, UI scale, fullscreen,
+      volume; stored with the saves. Done: the play view's Settings panel
+      writes `conquer.ini` in the same IndexedDB folder as the saves (order
+      scheme, scroll speed, HD sprites, 13 key bindings) and keeps the game
+      size in the browser; full screen and volume were already in the play
+      view. `settings-match` checks they survive a reload and the engine
+      reads them.
+- [x] **Tab handling.** The game pauses when the tab is hidden in
       single-player and resumes cleanly; no backlog of frames runs on return.
+      Done: the frame does not advance while hidden and sound is suspended
+      (`input-match`). Fixed on the way: returning to the tab left the game
+      out of focus, so the sidebar and dialogs stopped drawing.
 
 **Exit gate (CI):** a test saves mid-match, reloads the page, loads the save
 and sees the same credits and structures; a 10-minute soak passes the M4 heap

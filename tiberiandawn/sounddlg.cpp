@@ -120,6 +120,11 @@ int SoundControlsClass::Init(void)
  *=============================================================================================*/
 void SoundControlsClass::Process(void)
 {
+#ifdef __EMSCRIPTEN__
+    // Test log: the dialog opened (M6 modal-loop audit).
+    std::printf("[browser-event] dialog name=sound\n");
+    std::fflush(stdout);
+#endif
     //	ThemeType theme;
 
     int factor = (SeenBuff.Get_Width() == 320) ? 1 : 2;

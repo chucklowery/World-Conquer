@@ -163,6 +163,17 @@ void GameControlsClass::Process(void)
     scrate_btn.Add_Tail(*commands);
     visual_btn.Add_Tail(*commands);
     sound_btn.Add_Tail(*commands);
+#ifdef __EMSCRIPTEN__
+    // Test log: button centres (640x400), so the browser tests click them.
+    std::printf("[browser-event] dialog name=controls visual=%d,%d sound=%d,%d ok=%d,%d\n",
+                visual_btn.X + visual_btn.Width / 2,
+                visual_btn.Y + visual_btn.Height / 2,
+                sound_btn.X + sound_btn.Width / 2,
+                sound_btn.Y + sound_btn.Height / 2,
+                okbtn.X + okbtn.Width / 2,
+                okbtn.Y + okbtn.Height / 2);
+    std::fflush(stdout);
+#endif
 
     /*
     **	Init button states

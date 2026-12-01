@@ -414,6 +414,46 @@ it:
 - Multiplayer saves (M8) are out of scope. The block's version field
   leaves room to add them.
 
+### Addendum (2026-12-01): as implemented in M6a
+- **Code.** `browser/engine/save_session.cpp` holds the block. The stock
+  files change only under `WC_SKIRMISH_SAVES` or `__EMSCRIPTEN__`:
+  `saveload.cpp` (block after the version word, read before
+  `Clear_Scenario`, checked by `Get_Savefile_Info`), `goptions.cpp` (Load and
+  Save in skirmish), `loaddlg.cpp`, `menus.cpp` and `startup.cpp` (test logs
+  and `--save-id`).
+- **Block contents (version 1),** traced from the skirmish dialog
+  (`nulldlg.cpp`), the scenario loader and the score screen: `GameToPlay`,
+  `ScenPlayer`, `Special`; `MPlayerCount`, `Ghosts`, `Bases`, `Credits`,
+  `Tiberium`, `Goodies`, `UnitCount`, `ColorIdx`, `PrefColor`, `House`,
+  `LocalID`, `Blitz`, `ObiWan`, `Solo`; `MPlayerID[]`, `MPlayerHouses[]`,
+  `MPlayerNames[]`, `MPlayerName`; and the score tallies (`MPlayerScore[]`,
+  `NumScores`, `GamesPlayed`, `CurGame`, `Winner`). The scenario list, colour
+  tables and network settings are rebuilt at startup and are not saved.
+- **Data digest.** The page hashes the file list in `pack.json` (path and
+  SHA-256 of every data file) rather than the `data/` entries of
+  `site.json`. They describe the same files, and `pack.json` exists on every
+  page, including the CI test pages, which have no `site.json`. The engine
+  hash comes from `site.json` where it exists; elsewhere the page hashes
+  `vanillatd.wasm` itself.
+- **Engine fix: music search.** Loading from the main menu queues the title
+  theme (`init.cpp`), and with no music in the pack
+  `ThemeClass::Next_Song` searched forever for an allowed theme, freezing
+  the page (found with a debugger pause in the local build). Under
+  `__EMSCRIPTEN__` it now returns `THEME_NONE` when no theme is allowed
+  (`theme.cpp`).
+- **Save list.** A skirmish save shows the side the player chose
+  ("(Aster)" or "(Forge)") from the block, not the house in the header,
+  which is a multiplayer house. Saves from another build are listed as
+  "(Other version)" and refused with the authored message. Every text on
+  the save and load screens now has an authored label
+  (`tools/content/boot-pack.js`).
+- **Input.** Enter in the save name field ends editing; it does not save.
+  The test types the name and clicks the dialog's Save button, whose centre
+  the dialog logs (`[browser-event] save-dialog ... ok=x,y`).
+- **Test logs.** `[browser-event] main-menu`, `options-dialog`,
+  `save-dialog`, `save-id`, `saved`/`loaded` (slot, mode, credits,
+  structures) and `save-refused` (slot, reason).
+
 ## ADR-0008: Balance values come from RULES.INI (per-type overrides)
 **Status:** Accepted on 2026-12-01 (owner chose option A in section 5.1 of
 `docs/milestones/M6-M7-readiness-review.md`). Roadmap: M7. ADR-0003 stands:
@@ -541,3 +581,85 @@ the engine runs the rules; the data pack supplies the numbers.
 - The AI follows the same numbers: its threat scoring (`techno.cpp:4764`,
   `:4812`) and production choices read the same fields.
 - Weapons and warheads become writable globals in the browser build only.
+
+## ADR-0009: M6 input, tab handling and order scheme in the browser build
+**Status:** Accepted on 2026-12-01 as part of implementing roadmap M6, which
+the owner asked for. ADR-0003 stands: each engine edit below is the smallest
+that delivers an M6 item, guarded so native builds keep stock behaviour.
+
+### Context
+M6 asks that no browser shortcut fires during play, that a hidden tab pauses
+a single-player game and resumes cleanly, that every dialog stays within the
+stall budget, that settings persist, and that players may choose
+right-click orders. Building the M6 tests exposed three faults in the
+browser build that no earlier test reached:
+- **Showing a hidden tab again left the game out of focus.** SDL's
+  Emscripten backend reports a hidden page as `SDL_WINDOWEVENT_HIDDEN`
+  (`Focus_Loss`, `GameInFocus = false`) and a shown page only as
+  `SDL_WINDOWEVENT_SHOWN`, which the engine ignored. With `GameInFocus`
+  false every lock of the visible page fails (`gbuffer.cpp:273`), so after
+  switching tabs and back the sidebar and every dialog stopped drawing.
+- **The Audio dialog and every slider used shapes the pack did not have**
+  (`BTN-PLH`, `BTN-STH`, `BTN-PLUS`, `BTN-MINS`), so their buttons were
+  invisible.
+- **Loading a save from the main menu froze the page** in
+  `ThemeClass::Next_Song` (ADR-0007 addendum).
+
+### Decision
+1. **Browser shortcuts are the page's job** (`shell.html`). While the game
+   has the keyboard (the canvas or the page body has focus, never a form
+   field), the page prevents the browser's default action for F1-F11,
+   Backspace, Tab, Page Up/Down, Home, End, `/` and `'` (Firefox quick find),
+   Alt alone, Ctrl/Meta with letters used by browser commands, Ctrl/Meta
+   with digits, `=` and `-`, and Alt with letters or digits. It also blocks
+   Ctrl/Meta + wheel (zoom), the mouse back and forward buttons and
+   middle-click autoscroll. The engine still receives every key: only the
+   default action is prevented. Keys browsers never give to a page (Ctrl+W,
+   Ctrl+T, Ctrl+N, Ctrl+Tab) are out of reach; Ctrl+Shift+number creates a
+   group as Ctrl+number does (the engine's Ctrl wins, `conquer.cpp:497`),
+   for browsers that keep Ctrl+number. A `beforeunload` prompt guards a
+   running match.
+2. **Pause while hidden.** The page sets `Module.WCPaused` on
+   `visibilitychange` and suspends its audio contexts. `Main_Loop` reads the
+   flag through `EM_JS` at the top of each frame
+   (`browser/engine/browser_pause.cpp`); in a campaign or skirmish game a
+   paused frame only yields. The engine never runs from a JavaScript
+   callback, so the Asyncify stack is untouched, and the game paces one
+   logic frame per loop, so nothing is replayed on return.
+3. **Focus fix.** Under `__EMSCRIPTEN__`, `SDL_WINDOWEVENT_SHOWN` restores
+   focus like `EXPOSED`, `RESTORED` and `FOCUS_GAINED`
+   (`common/wwkeyboard_sdl2.cpp`).
+4. **Right-click orders, off by default.** `[Options] RightClickOrders`
+   (`Settings.Options`, read and written only in the browser build). Under
+   `WC_BROWSER_UI`, `TacticalClass::Action` (`display.cpp`) turns a right
+   press into the order a classic left click would give at that spot (the
+   action the cursor already shows), and a left click that would have been
+   an order into a selection of the object there, or a cleared selection on
+   open ground. Box selection and the placement, repair, sell and targeting
+   modes keep the classic buttons, so a right click still cancels them. The
+   Remastered DLL has no such logic to reuse; its client did this.
+5. **Settings live in `conquer.ini`** in `/game/user` (IndexedDB), the file
+   the engine already reads at start. The play view's Settings panel edits
+   it before Play and is locked during a match, so the engine (which writes
+   the file when the options menu closes) and the page never write it at
+   the same time. It sets the order scheme, scroll speed (`ScrollRate`), HD
+   sprites (`[Video] HDScale`, which closes the HD track's setting item)
+   and key bindings (`[SDLHotkeys]`; engine key codes are SDL scancodes,
+   which follow `KeyboardEvent.code`). The game size is the page's own
+   (localStorage). Volume stays with the page's sound controls (ADR-0005).
+6. **Missing UI art is drawn**, not classified optional: play, stop and the
+   slider ends (`tools/content/art/ui.js`, listed in `requirements.json`).
+7. **Test logs** (`__EMSCRIPTEN__`): `[browser-event] dialog name=...` when
+   the controls, video, audio, confirmation and surrender dialogs open (with
+   the controls dialog's button centres), `paused`/`resumed frame=N`,
+   `settings ...` (what the engine read), `right-click-order` and
+   `left-click select|deselect`.
+
+### Consequences
+- The CI jobs `input-match` (shortcuts, pause, dialog stalls, leave prompt),
+  `save-match` (ADR-0007), the settings test and the nightly-style `soak`
+  (10 minutes, heap growth at most 5%) cover M6.
+- Stock behaviour the tests now rely on: Audio returns to the options menu,
+  not to Controls; the options menu closes after the resign question;
+  Tab toggles the sidebar (`sidebar.cpp:873`).
+- Changing a setting during a match needs a reload (save first).

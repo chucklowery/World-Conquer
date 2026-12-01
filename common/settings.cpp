@@ -15,6 +15,7 @@ SettingsClass::SettingsClass()
     Mouse.ControllerEnabled = false;
     Mouse.ControllerPointerSpeed = 10;
     Options.MouseWheelScrolling = true;
+    Options.RightClickOrders = false;
 
     /*
     ** Video settings
@@ -70,6 +71,9 @@ void SettingsClass::Load(INIClass& ini)
     */
     Options.MouseWheelScrolling = ini.Get_Bool("Options", "MouseWheelScrolling", Options.MouseWheelScrolling);
     Options.MouseWheelScrolling = ini.Get_Bool("Mouse", "MouseWheelScrolling", Options.MouseWheelScrolling);
+#ifdef __EMSCRIPTEN__
+    Options.RightClickOrders = ini.Get_Bool("Options", "RightClickOrders", Options.RightClickOrders);
+#endif
 
     /*
     ** Video settings
@@ -121,6 +125,9 @@ void SettingsClass::Save(INIClass& ini)
     ini.Put_Bool("Mouse", "ControllerEnabled", Mouse.ControllerEnabled);
     ini.Put_Int("Mouse", "ControllerPointerSpeed", Mouse.ControllerPointerSpeed);
     ini.Put_Bool("Mouse", "MouseWheelScrolling", Options.MouseWheelScrolling);
+#ifdef __EMSCRIPTEN__
+    ini.Put_Bool("Options", "RightClickOrders", Options.RightClickOrders);
+#endif
 
     /*
     ** Video settings

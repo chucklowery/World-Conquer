@@ -120,6 +120,26 @@ function arrow(up,W=32,H=24){
   }
   return frames;
 }
+// Music play and stop buttons of the audio dialog (sounddlg.cpp:157-172,
+// hi-res BTN-PLH and BTN-STH; ShapeButtonClass frames up / pressed /
+// disabled): a play triangle and a stop square, centred on the plate.
+const play=(f,o,c)=>{const h=8,top=Math.floor((f.height-h)/2),left=Math.floor(f.width/2)-3;
+  for(let i=0;i<h;i++){const w=Math.min(i,h-1-i)+1;rect(f,left+o,top+i+o,w,1,c);}};
+const stop=(f,o,c)=>{rect(f,Math.floor(f.width/2)-4+o,Math.floor(f.height/2)-4+o,8,8,c);};
+// The minus and plus buttons at each end of a free-standing slider
+// (slider.cpp:69-70: minus 6 px left of the slider, plus 2 px right; the
+// audio, video and controls sliders are 10 px high in hi-res).
+function sliderEnd(plus,W=5,H=10){
+  return ["up","down","off"].map(state=>{
+    const f=frame(W,H);
+    rect(f,0,0,W,H,S(state==="down"?11:8));
+    rect(f,0,0,W,1,S(state==="down"?13:3));rect(f,0,H-1,W,1,S(state==="down"?3:13));
+    const c=state==="off"?S(12):state==="down"?accent(1):S(1),mid=Math.floor(H/2)-1;
+    rect(f,0,mid,W,2,c);
+    if(plus)rect(f,Math.floor(W/2),mid-2,1,6,c);
+    return f;
+  });
+}
 // An empty build slot: a sunken plate with diagonal hatching, so it reads
 // as "nothing here" and not as a picture still loading.
 function stripFiller(){
@@ -392,6 +412,9 @@ function files(){
     // frames up / pressed / disabled).
     "HBTN-UP.SHP":arrow(true,32,18),"HBTN-DN.SHP":arrow(false,32,18),
     "HBTN-UP2.SHP":arrow(true,32,18),"HBTN-DN2.SHP":arrow(false,32,18),
+    // Audio dialog and slider buttons (M6: the dialog audit opens them).
+    "BTN-PLH.SHP":button(play,{w:32,h:18}),"BTN-STH.SHP":button(stop,{w:32,h:18}),
+    "BTN-PLUS.SHP":sliderEnd(true),"BTN-MINS.SHP":sliderEnd(false),
   };
 }
 module.exports={files,productionFrames,placementGrid,texture,title,encodePCXImage,text,textWidth,GLYPHS,bolt,BOLT_W};

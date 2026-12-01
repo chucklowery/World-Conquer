@@ -55,6 +55,11 @@ bool ConfirmationClass::Process(int text)
  *=============================================================================================*/
 bool ConfirmationClass::Process(char const* string)
 {
+#ifdef __EMSCRIPTEN__
+    // Test log: the dialog opened (M6 modal-loop audit).
+    std::printf("[browser-event] dialog name=confirm\n");
+    std::fflush(stdout);
+#endif
     int factor = (SeenBuff.Get_Width() == 320) ? 1 : 2;
 
     enum

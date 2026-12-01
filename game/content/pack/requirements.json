@@ -6951,6 +6951,70 @@
    }
   },
   {
+   "name": "BTN-PLH.SHP",
+   "container": "CONQUER.MIX",
+   "format": "SHP",
+   "requiredFor": "gameplay",
+   "referencedAt": [
+    "tiberiandawn/sounddlg.cpp:172"
+   ],
+   "generator": "placeholders",
+   "contract": {
+    "width": 32,
+    "height": 18,
+    "frames": "provisional-upper-bound",
+    "framesUsedAtMost": 3
+   }
+  },
+  {
+   "name": "BTN-STH.SHP",
+   "container": "CONQUER.MIX",
+   "format": "SHP",
+   "requiredFor": "gameplay",
+   "referencedAt": [
+    "tiberiandawn/sounddlg.cpp:162"
+   ],
+   "generator": "placeholders",
+   "contract": {
+    "width": 32,
+    "height": 18,
+    "frames": "provisional-upper-bound",
+    "framesUsedAtMost": 3
+   }
+  },
+  {
+   "name": "BTN-PLUS.SHP",
+   "container": "CONQUER.MIX",
+   "format": "SHP",
+   "requiredFor": "gameplay",
+   "referencedAt": [
+    "tiberiandawn/slider.cpp:69"
+   ],
+   "generator": "placeholders",
+   "contract": {
+    "width": 5,
+    "height": 10,
+    "frames": "provisional-upper-bound",
+    "framesUsedAtMost": 3
+   }
+  },
+  {
+   "name": "BTN-MINS.SHP",
+   "container": "CONQUER.MIX",
+   "format": "SHP",
+   "requiredFor": "gameplay",
+   "referencedAt": [
+    "tiberiandawn/slider.cpp:70"
+   ],
+   "generator": "placeholders",
+   "contract": {
+    "width": 5,
+    "height": 10,
+    "frames": "provisional-upper-bound",
+    "framesUsedAtMost": 3
+   }
+  },
+  {
    "name": "HCLOCK.SHP",
    "container": "CONQUER.MIX",
    "format": "SHP",
