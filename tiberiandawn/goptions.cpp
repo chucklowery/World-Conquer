@@ -113,11 +113,23 @@ void GameOptionsClass::Process(void)
     int maxwidth = 0;
     int resfactor = (SeenBuff.Get_Width() == 320) ? 1 : 2;
 
+    /*
+    **	Load and Save are offered in single-player missions; the browser build
+    **	also offers them in skirmish (ADR-0007, WC_SKIRMISH_SAVES).
+    */
+#ifdef WC_SKIRMISH_SAVES
+    bool const saves = GameToPlay == GAME_NORMAL || GameToPlay == GAME_SKIRMISH;
+#else
+    bool const saves = GameToPlay == GAME_NORMAL;
+#endif
+    int const firstbutton = saves ? BUTTON_LOAD : BUTTON_DELETE;
+
     for (int index = 0; index < sizeof(_constants) / sizeof(_constants[0]); index++) {
         int text = _constants[index].Text;
         buttonsel[index] = NULL;
 
-        if (GameToPlay != GAME_NORMAL && !_constants[index].Multiplay) {
+        if (GameToPlay != GAME_NORMAL && !_constants[index].Multiplay
+            && !(saves && (_constants[index].ID == BUTTON_LOAD || _constants[index].ID == BUTTON_SAVE))) {
             buttonsel[index] = 0;
             continue;
         }
@@ -191,6 +203,27 @@ void GameOptionsClass::Process(void)
     Keyboard->Clear();
 
     Fancy_Text_Print(TXT_NONE, 0, 0, CC_GREEN, TBLACK, TPF_CENTER | TPF_6PT_GRAD | TPF_USE_GRAD_PAL | TPF_NOSHADOW);
+
+#ifdef __EMSCRIPTEN__
+    /*
+    **	Test log: the centre of each button (640x400 game coordinates), so the
+    **	browser tests click the real controls.
+    */
+    {
+        static char const* const _names[] = {"load", "save", "delete", "game", "quit", "resume", "restate"};
+        std::printf("[browser-event] options-dialog");
+        for (int index = 0; index < (int)(sizeof(_constants) / sizeof(_constants[0])); index++) {
+            if (buttonsel[index]) {
+                std::printf(" %s=%d,%d",
+                            _names[_constants[index].ID - BUTTON_LOAD],
+                            buttonsel[index]->X + buttonsel[index]->Width / 2,
+                            buttonsel[index]->Y + buttonsel[index]->Height / 2);
+            }
+        }
+        std::printf("\n");
+        std::fflush(stdout);
+    }
+#endif
 
     /*
     **	Main Processing Loop.
@@ -322,7 +355,7 @@ void GameOptionsClass::Process(void)
                     curbutton = (BUTTON_COUNT - 1);
                 }
             } else {
-                if (curbutton < BUTTON_DELETE) {
+                if (curbutton < firstbutton) {
                     curbutton = BUTTON_RESUME;
                     //						curbutton = (BUTTON_COUNT-1);
                 }
@@ -341,7 +374,7 @@ void GameOptionsClass::Process(void)
                 }
             } else {
                 if (curbutton > BUTTON_RESUME) {
-                    curbutton = BUTTON_DELETE;
+                    curbutton = firstbutton;
                 }
             }
             buttonsel[curbutton - 1]->Turn_On();

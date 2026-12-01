@@ -244,11 +244,16 @@ if(BUILD_VANILLATD)
             ${CMAKE_SOURCE_DIR}/browser/engine/test_hooks.cpp
             ${CMAKE_SOURCE_DIR}/browser/engine/roster.cpp
             ${CMAKE_SOURCE_DIR}/browser/engine/ui_style.cpp
+            ${CMAKE_SOURCE_DIR}/browser/engine/save_session.cpp
+            ${CMAKE_SOURCE_DIR}/browser/engine/browser_pause.cpp
         )
         # Browser menu style and labels (ui_style.cpp).
         target_compile_definitions(VanillaTD PRIVATE WC_BROWSER_UI)
         # M5: skirmish limited to the roster that has final art (roster.cpp).
         target_compile_definitions(VanillaTD PRIVATE WC_MINIMUM_ROSTER)
+        # M6: saves in skirmish, with the session block and build identity
+        # (save_session.cpp; ADR-0007).
+        target_compile_definitions(VanillaTD PRIVATE WC_SKIRMISH_SAVES)
         set_target_properties(VanillaTD PROPERTIES SUFFIX ".html")
         target_link_options(VanillaTD PRIVATE
             "--shell-file" "${CMAKE_SOURCE_DIR}/browser/engine/shell.html"

@@ -116,7 +116,7 @@ function parse(rawLine){
 // Phase 9: a scripted match with real input only. Positions come from the
 // engine's guarded test logs ([browser-event] sidebar-add / sidebar-scroll /
 // sidebar-buttons / centered), never from fixed guesses.
-async function playMatch(page,{clickGame,screenshot,logText,playerHouse,canvas}){
+async function playMatch(page,{clickGame,screenshot,logText,playerHouse,canvas,stopAfterRefinery}){
   const t0=Date.now();
   const steps=audit.gameplay={steps:[]};
   const step=(name,data={})=>{steps.steps.push({step:name,seconds:Math.round((Date.now()-t0)/1000),...data});};
@@ -233,6 +233,7 @@ async function playMatch(page,{clickGame,screenshot,logText,playerHouse,canvas})
   const harvestSince=(await logText()).length;
   const creditsBeforeHarvest=await credits();
   await buildStructure("PROC",STEP_MS);             // the refinery brings a harvester
+  if(stopAfterRefinery)return;
   // Reserve the factory's 3x3 footprint early and let the harvester work
   // while the factory builds. The refinery unlocks it as soon as it is placed.
   await buildStructure("WEAP",STEP_MS);
@@ -314,6 +315,393 @@ async function playMatch(page,{clickGame,screenshot,logText,playerHouse,canvas})
 // all of the computer's forces but one building and stops it selling; the player's own
 // starting units then destroy it with real selection and attack orders, and
 // the engine's defeat check, win screen and restart run as in normal play.
+// M6 settings (STOCK_SCENARIO_SETTINGS=1). Before Play: choose right-click
+// orders, scroll speed 6 of 7, K for Stop and "Fit the window" in the play
+// view's panel; reload; the choices must persist (conquer.ini on IndexedDB,
+// game size in localStorage). After Play the engine must report reading
+// them, the MCV is moved and deployed with right clicks (main flow), and in
+// the match a right click orders a group while a left click on open ground
+// only clears the selection.
+const settingsMode=process.env.STOCK_SCENARIO_SETTINGS==="1";
+async function configureSettings(page,screenshot){
+  const r=audit.settings={};
+  const ready=()=>page.waitForFunction(()=>!document.getElementById("play-stock").disabled,null,{timeout:60000});
+  await ready();
+  await page.locator("#settings-panel > summary").click();
+  await page.selectOption("#set-orders","right");
+  await page.locator("#set-scroll").evaluate(el=>{el.value="6";el.dispatchEvent(new Event("input",{bubbles:true}));});
+  await page.locator('#set-keys button[data-key="KeyStop"]').click();
+  await page.keyboard.press("k");
+  await page.selectOption("#set-size","fit");
+  await page.waitForTimeout(2000);   // IndexedDB sync
+  await screenshot("settings-panel");
+  const ini=()=>page.evaluate(()=>{try{return new TextDecoder().decode(Module.FS.readFile("/game/user/conquer.ini"));}catch(e){return "";}});
+  r.iniBefore=await ini();
+  await page.reload();
+  await ready();
+  await page.locator("#settings-panel > summary").click();
+  r.iniAfter=await ini();
+  r.panelAfter=await page.evaluate(()=>({orders:document.getElementById("set-orders").value,
+    scroll:document.getElementById("set-scroll").value,size:document.getElementById("set-size").value,
+    stop:document.querySelector('#set-keys button[data-key="KeyStop"]').textContent}));
+  for(const [re,what] of [[/RightClickOrders=yes/,"right-click orders"],[/ScrollRate=1\b/,"scroll speed"],[/KeyStop=14\b/,"the Stop key"]])
+    if(!re.test(r.iniAfter))throw Error("The settings file lost "+what+" after a reload: "+JSON.stringify(r.iniAfter));
+  const want={orders:"right",scroll:"6",size:"fit",stop:"K"};
+  for(const [k,v] of Object.entries(want))if(r.panelAfter[k]!==v)throw Error("The settings panel shows "+k+"="+r.panelAfter[k]+" after a reload, not "+v);
+  await screenshot("settings-reloaded");
+}
+async function settingsMatch(page,{clickGame,screenshot,logText,playerHouse,canvas}){
+  const r=audit.settings;
+  const waitLog=(source,timeout,since=0)=>page.waitForFunction(([src,m])=>
+    new RegExp(src).test(document.getElementById("log").textContent.slice(m)),[source,since],{timeout});
+  const text=await logText();
+  const read=/\[browser-event\] settings right-click-orders=(\d) hd-scale=(\d+) scroll-rate=(\d+) game-speed=(\d+) key-stop=(\d+)/.exec(text);
+  r.engineRead=read&&read.slice(1).map(Number);
+  if(!read||read[1]!=="1"||read[3]!=="1"||read[5]!=="14")throw Error("The engine did not read the chosen settings: "+(read&&read[0]));
+  r.deployOrders=(text.match(/\[browser-event\] right-click-order /g)||[]).length;
+  if(!r.deployOrders)throw Error("Deploying with a right click did not log a right-click order");
+  // Box-select the tactical view (left drag, as in both schemes).
+  const box=await canvas.boundingBox();
+  const at=(x,y)=>[box.x+x/640*box.width,box.y+y/400*box.height];
+  async function selectAll(){
+    await page.mouse.move(...at(8,24));await page.mouse.down();
+    await page.mouse.move(...at(470,390),{steps:8});await page.mouse.up();
+    await page.waitForTimeout(600);
+  }
+  await selectAll();
+  let since=(await logText()).length;
+  await clickGame(120,120,"Right-click: move the group","right");
+  await waitLog("\\[browser-event\\] right-click-order action=\\d+ selected=[1-9]",5000,since);
+  r.groupOrder=/right-click-order action=(\d+) selected=(\d+)/.exec((await logText()).slice(since)).slice(1).map(Number);
+  await page.waitForTimeout(2500);
+  await screenshot("settings-right-click");
+  await selectAll();
+  since=(await logText()).length;
+  await clickGame(120,120,"Left-click: open ground");
+  await waitLog("\\[browser-event\\] left-click (select|deselect)",5000,since);
+  const after=(await logText()).slice(since);
+  r.leftClick=/left-click (select|deselect)/.exec(after)[1];
+  if(/right-click-order/.test(after))throw Error("A left click gave an order with right-click orders on");
+  await screenshot("settings-left-click");
+}
+
+// M6: browser input conflicts, pausing in a hidden tab, every dialog of the
+// options menu within the stall budget, and the leave-page prompt.
+let stayOnPage=false;
+async function inputMatch(page,{clickGame,screenshot,logText,playerHouse,canvas}){
+  const r=audit.browserInput={};
+  const waitLog=(source,timeout,since=0)=>page.waitForFunction(([src,m])=>
+    new RegExp(src).test(document.getElementById("log").textContent.slice(m)),[source,since],{timeout});
+  const last=(text,re)=>{let m=null;for(const x of text.matchAll(re))m=x;return m;};
+  const url=page.url();
+
+  // 1. Browser shortcuts. A listener after the page's own records whether
+  // each key's default action was prevented; the page must stay put.
+  await page.evaluate(()=>{
+    window.__wcKeys=[];
+    window.addEventListener("keydown",e=>window.__wcKeys.push({code:e.code,ctrl:e.ctrlKey,alt:e.altKey,shift:e.shiftKey,prevented:e.defaultPrevented}));
+    window.__wcWheel=[];
+    window.addEventListener("wheel",e=>window.__wcWheel.push({ctrl:e.ctrlKey,prevented:e.defaultPrevented}),{passive:true});
+    window.__wcMouse=[];
+    document.getElementById("canvas").addEventListener("mouseup",e=>window.__wcMouse.push({button:e.button,prevented:e.defaultPrevented}));
+  });
+  await canvas.focus();
+  const keys=["F1","F3","F5","F6","F7","F10","F11","Backspace","Tab","Slash","Quote","PageDown","PageUp","End",
+    "Control+s","Control+p","Control+f","Control+d","Control+r","Control+u","Control+l","Control+h","Control+j",
+    "Control+Equal","Control+Minus","Control+0","Control+1","Control+2","Control+9",
+    "Control+Shift+1","Alt+1","Alt+f","Alt"];
+  for(const key of keys){
+    await page.keyboard.press(key);
+    await page.waitForTimeout(150);
+  }
+  const box=await canvas.boundingBox();
+  await page.mouse.move(box.x+box.width*0.3,box.y+box.height*0.5);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0,-240);
+  await page.keyboard.up("Control");
+  // Mouse back and forward buttons (CDP: Playwright has no back button).
+  const cdp=await page.context().newCDPSession(page);
+  for(const button of ["back","forward"]){
+    const at={x:box.x+box.width*0.3,y:box.y+box.height*0.5,button,clickCount:1};
+    await cdp.send("Input.dispatchMouseEvent",{type:"mousePressed",...at});
+    await cdp.send("Input.dispatchMouseEvent",{type:"mouseReleased",...at});
+  }
+  await page.waitForTimeout(1500);
+  const seen=await page.evaluate(()=>({keys:window.__wcKeys,wheel:window.__wcWheel,mouse:window.__wcMouse,
+    scrollY:window.scrollY,scrollX:window.scrollX,zoom:window.visualViewport?window.visualViewport.scale:1,
+    active:document.activeElement&&document.activeElement.id}));
+  r.shortcuts={pressed:keys.length,seen:seen.keys.length,notPrevented:seen.keys.filter(k=>!k.prevented),
+    wheel:seen.wheel,mouse:seen.mouse,scroll:[seen.scrollX,seen.scrollY],zoom:seen.zoom,focus:seen.active};
+  if(page.url()!==url)throw Error("A browser shortcut navigated the page to "+page.url());
+  if(seen.keys.length<keys.length)throw Error("Only "+seen.keys.length+" of "+keys.length+" shortcut key presses reached the page");
+  const missed=seen.keys.filter(k=>!k.prevented&&!/^(Control|Shift|Alt)(Left|Right)$/.test(k.code));
+  if(missed.length)throw Error("Browser shortcuts not blocked during play: "+JSON.stringify(missed));
+  if(!seen.wheel.length||seen.wheel.some(w=>w.ctrl&&!w.prevented))throw Error("Ctrl+wheel zoom not blocked: "+JSON.stringify(seen.wheel));
+  if(seen.mouse.filter(m=>m.button>=3).some(m=>!m.prevented))throw Error("Mouse back/forward not blocked: "+JSON.stringify(seen.mouse));
+  if(seen.scrollY!==0||seen.scrollX!==0)throw Error("A key scrolled the page: "+[seen.scrollX,seen.scrollY]);
+  if(seen.zoom!==1)throw Error("The page zoomed: "+seen.zoom);
+  // The engine still gets the keys it uses. Tab toggles its sidebar
+  // (sidebar.cpp): bring it back if the presses left it hidden.
+  if((await sidebarStats(page,await canvas.screenshot())).nonBlackShare<0.25){
+    await page.keyboard.press("Tab");
+    await page.waitForTimeout(1500);
+  }
+  r.shortcuts.sidebarAfterKeys=await sidebarStats(page,await canvas.screenshot());
+  if(r.shortcuts.sidebarAfterKeys.nonBlackShare<0.25)throw Error("Tab did not toggle the sidebar back: "+JSON.stringify(r.shortcuts.sidebarAfterKeys));
+  // Home centres on the selection.
+  {
+    const since=(await logText()).length;
+    await page.keyboard.press("h");
+    await page.waitForTimeout(800);
+    await page.keyboard.press("Home");
+    await waitLog("\\[browser-event\\] centered name=",5000,since);
+  }
+  await screenshot("input-shortcuts");
+
+  // 2. Pause while hidden: the page reports hidden, the engine stops
+  // advancing frames and the sound is suspended; both resume when shown.
+  const setHidden=hidden=>page.evaluate(h=>{
+    Object.defineProperty(document,"hidden",{configurable:true,get:()=>h});
+    Object.defineProperty(document,"visibilityState",{configurable:true,get:()=>h?"hidden":"visible"});
+    document.dispatchEvent(new Event("visibilitychange"));
+  },hidden);
+  const frameOf=async(what,since)=>{await waitLog("\\[browser-event\\] "+what+" frame=",10000,since);
+    return Number(last((await logText()).slice(since),new RegExp("\\[browser-event\\] "+what+" frame=(\\d+)","g"))[1]);};
+  let since=(await logText()).length;
+  await setHidden(true);
+  const pausedAt=await frameOf("paused",since);
+  const audioHidden=await page.evaluate(()=>window.WCAudio.contexts.map(c=>c.state));
+  await page.waitForTimeout(20000);
+  since=(await logText()).length;
+  await setHidden(false);
+  const resumedAt=await frameOf("resumed",since);
+  await page.waitForTimeout(6000);
+  since=(await logText()).length;
+  await setHidden(true);
+  const pausedAgain=await frameOf("paused",since);
+  since=(await logText()).length;
+  await setHidden(false);
+  await frameOf("resumed",since);
+  // Showing the tab again must restore drawing: SDL reports it as SHOWN,
+  // which once left the game out of focus with no sidebar or dialogs.
+  await page.waitForTimeout(1500);
+  const sidebarAfter=await sidebarStats(page,await canvas.screenshot());
+  r.pause={pausedAt,resumedAt,pausedAgain,audioHidden,sidebarAfter};
+  if(sidebarAfter.nonBlackShare<0.25)throw Error("The sidebar is not drawn after the tab was shown again: "+JSON.stringify(sidebarAfter));
+  if(resumedAt-pausedAt>1)throw Error("The game ran "+(resumedAt-pausedAt)+" frames while the tab was hidden");
+  if(pausedAgain-resumedAt<10)throw Error("The game did not run after the tab was shown again: "+JSON.stringify(r.pause));
+  if(audioHidden.some(s=>s==="running"))throw Error("Sound kept running in a hidden tab: "+audioHidden);
+
+  // 3. Modal-loop audit: every dialog the options menu reaches, opened and
+  // closed with real input, with no main-thread stall over 250 ms.
+  const stalls={};
+  const resetStall=()=>page.evaluate(()=>{window.WCWatchdog.maxStallMs=0;});
+  const takeStall=async name=>{stalls[name]=await page.evaluate(()=>window.WCWatchdog.maxStallMs);};
+  const dialog=async(name,since)=>{await waitLog("\\[browser-event\\] dialog name="+name,10000,since);
+    await page.waitForTimeout(800);};
+  await resetStall();
+  since=(await logText()).length;
+  await page.keyboard.press("Escape");
+  await waitLog("\\[browser-event\\] options-dialog",10000,since);
+  const options=last((await logText()).slice(since),/\[browser-event\] options-dialog(.*)/g)[1];
+  const button=name=>{const m=options.match(new RegExp(" "+name+"=(\\d+),(\\d+)"));
+    if(!m)throw Error("The options menu has no "+name+" button: "+options);return [Number(m[1]),Number(m[2])];};
+  await page.waitForTimeout(800);
+  await takeStall("options");
+  // Controls, and its visual and sound dialogs.
+  await resetStall();since=(await logText()).length;
+  await clickGame(...button("game"),"Options: Controls");
+  await dialog("controls",since);
+  const controls=last((await logText()).slice(since),/dialog name=controls visual=(\d+),(\d+) sound=(\d+),(\d+) ok=(\d+),(\d+)/g).slice(1).map(Number);
+  await takeStall("controls");
+  for(const [name,x,y] of [["visual",controls[0],controls[1]],["sound",controls[2],controls[3]]]){
+    await resetStall();since=(await logText()).length;
+    await clickGame(x,y,"Controls: "+name);
+    await dialog(name,since);
+    await screenshot("dialog-"+name);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(1000);
+    await takeStall(name);
+  }
+  // Stock behaviour: Video returns to Controls, but Audio returns straight
+  // to the options menu (gamedlg.cpp), so the options buttons apply again.
+  // Save and load dialogs, cancelled.
+  await resetStall();since=(await logText()).length;
+  await clickGame(...button("save"),"Options: Save");
+  await waitLog("\\[browser-event\\] save-dialog style=save",10000,since);
+  const saveCancel=last((await logText()).slice(since),/save-dialog style=save entries=\d+ ok=\d+,\d+ cancel=(\d+),(\d+)/g).slice(1).map(Number);
+  await page.waitForTimeout(800);
+  await clickGame(...saveCancel,"Save dialog: Cancel");
+  await page.waitForTimeout(1000);
+  await takeStall("save-dialog");
+  await resetStall();since=(await logText()).length;
+  await clickGame(...button("load"),"Options: Load");
+  await waitLog("\\[browser-event\\] save-dialog style=load entries=",10000,since);
+  const loadEntries=Number(last((await logText()).slice(since),/save-dialog style=load entries=(\d+)/g)[1]);
+  await page.waitForTimeout(800);
+  if(loadEntries===0){await page.keyboard.press("Enter");}   // "There are no saved games." OK
+  else{const c=last((await logText()).slice(since),/save-dialog style=load entries=\d+ ok=\d+,\d+ cancel=(\d+),(\d+)/g).slice(1).map(Number);
+    await clickGame(...c,"Load dialog: Cancel");}
+  await page.waitForTimeout(1000);
+  await takeStall("load-dialog");
+  // Resign and quit ask first; both are answered no.
+  for(const [name,label,shows] of [["delete","Options: Resign","surrender"],["quit","Options: Quit","confirm"]]){
+    if(name==="quit"){
+      // Stock behaviour: the options menu closes after the resign question,
+      // whatever the answer (goptions.cpp). Open it again.
+      since=(await logText()).length;
+      await page.keyboard.press("Escape");
+      await waitLog("\\[browser-event\\] options-dialog",10000,since);
+      await page.waitForTimeout(800);
+    }
+    await resetStall();since=(await logText()).length;
+    await clickGame(...button(name),label);
+    await dialog(shows,since);
+    await screenshot("dialog-"+shows);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(1000);
+    await takeStall(shows);
+  }
+  if(/\[browser-event\] match-end /.test(await logText()))throw Error("Answering no to resign or quit ended the match");
+  await clickGame(...button("resume"),"Options: Resume");
+  await page.waitForTimeout(1000);
+  r.dialogStallsMs=stalls;
+  const worst=Object.entries(stalls).filter(([,ms])=>ms>250);
+  if(worst.length)throw Error("Dialogs stalled the page over 250 ms: "+JSON.stringify(worst));
+
+  // 4. Leaving during a match asks first; answering "stay" keeps the game.
+  stayOnPage=true;
+  const before=audit.dialogs.length;
+  const marker="[browser-test] still here "+Date.now();
+  await page.evaluate(m=>{document.getElementById("log").textContent+=m+"\n";},marker);
+  await page.evaluate(()=>{setTimeout(()=>location.reload(),0);});
+  await page.waitForTimeout(3000);
+  stayOnPage=false;
+  r.leavePrompt=audit.dialogs.slice(before);
+  if(!r.leavePrompt.includes("beforeunload"))throw Error("Reloading during a match did not ask first");
+  if(!(await logText()).includes(marker))throw Error("The page reloaded although the player chose to stay");
+  await screenshot("input-done");
+}
+
+// M6 (ADR-0007): save a skirmish through the options menu, reload the page,
+// load the save from the main menu and check the match is the same one and
+// still a skirmish the computer keeps playing; then a page that reports a
+// different build must refuse the save with a message, not crash.
+// Each page's log is kept (priorLogLines) so the final audit covers them all.
+const priorLogLines=[];
+async function saveMatch(page,ctx){
+  const {clickGame,screenshot,logText,playerHouse,canvas}=ctx;
+  const s=audit.save={};
+  const waitLog=(source,timeout,since=0)=>page.waitForFunction(([src,m])=>
+    new RegExp(src).test(document.getElementById("log").textContent.slice(m)),[source,since],{timeout});
+  const last=(text,re)=>{let m=null;for(const x of text.matchAll(re))m=x;return m;};
+  const EVENT=/\[browser-event\] (saved|loaded) slot=(\d+) mode=(\S+) house=(\S+) credits=(-?\d+) buildings=(\S+)/g;
+  const record=m=>({slot:Number(m[2]),mode:m[3],house:m[4],credits:Number(m[5]),buildings:m[6]});
+  async function keepLog(){for(const line of (await page.locator("#log").textContent()).split(/\r?\n/))priorLogLines.push(line);}
+  // Start the engine on a freshly loaded page and wait for its main menu.
+  async function startToMenu(label){
+    await page.locator("#play-stock").click();
+    await waitLog("\\[browser-event\\] main-menu start=",60000);
+    await page.waitForTimeout(1500);
+    const menu=last(await logText(),/\[browser-event\] main-menu .*load=(\d+),(\d+)/g);
+    const id=last(await logText(),/\[browser-event\] save-id value=(\S+)/g);
+    await screenshot(label);
+    return {load:[Number(menu[1]),Number(menu[2])],saveId:id?id[1]:null};
+  }
+  // The save dialog logs its entries and the centres of its OK and Cancel
+  // buttons (loaddlg.cpp).
+  async function dialogAfter(style,since){
+    await waitLog("\\[browser-event\\] save-dialog style="+style+" entries=",15000,since);
+    const m=last((await logText()).slice(since),/save-dialog style=\S+ entries=(\d+) ok=(\d+),(\d+) cancel=(\d+),(\d+)/g);
+    return {entries:Number(m[1]),ok:[Number(m[2]),Number(m[3])],cancel:[Number(m[4]),Number(m[5])]};
+  }
+  async function openLoadDialog(menu){
+    const since=(await logText()).length;
+    await clickGame(menu.load[0],menu.load[1],"Main menu: Load");
+    return dialogAfter("load",since);
+  }
+
+  // 1. A base worth saving: the yard, a power plant and a refinery.
+  await playMatch(page,{...ctx,stopAfterRefinery:true});
+  const firstId=last(await logText(),/\[browser-event\] save-id value=(\S+)/g);
+  s.saveId=firstId&&firstId[1];
+  if(!/^[0-9a-f]{32}$/.test(s.saveId||""))throw Error("The page did not pass a save id: "+s.saveId);
+
+  // 2. Save through the options menu (Esc), with real input.
+  let since=(await logText()).length;
+  await canvas.focus();
+  await page.keyboard.press("Escape");
+  await waitLog("\\[browser-event\\] options-dialog",15000,since);
+  const options=last((await logText()).slice(since),/\[browser-event\] options-dialog(.*)/g)[1];
+  s.optionsDialog=options.trim();
+  const button=name=>{const m=options.match(new RegExp(" "+name+"=(\\d+),(\\d+)"));
+    if(!m)throw Error("The options menu has no "+name+" button in skirmish: "+options);return [Number(m[1]),Number(m[2])];};
+  await screenshot("save-options");
+  await clickGame(...button("save"),"Options: Save");
+  const saveDialog=await dialogAfter("save",since);
+  await page.waitForTimeout(500);
+  // The name field has the focus; Enter there only ends editing.
+  await page.keyboard.type("CI save");
+  await clickGame(...saveDialog.ok,"Save dialog: Save");
+  await waitLog("\\[browser-event\\] saved slot=",30000,since);
+  const saved=record(last((await logText()).slice(since),EVENT));
+  s.saved=saved;
+  if(saved.mode!=="skirmish"||saved.house!==playerHouse)throw Error("Unexpected save: "+JSON.stringify(saved));
+  if(!/NUKE/.test(saved.buildings)||!/PROC/.test(saved.buildings))throw Error("The save did not see the base: "+JSON.stringify(saved));
+  await waitLog("\\[browser-game\\] saves synced after saved",30000,since);
+  await screenshot("saved");
+  // The "saved" message shows for 4 s; then resume the game.
+  await page.waitForTimeout(5000);
+  await clickGame(...button("resume"),"Options: Resume");
+  await page.waitForTimeout(2000);
+
+  // 3. Reload the page; IndexedDB keeps /game/user. Load from the main menu.
+  await keepLog();
+  await page.reload();
+  const menu=await startToMenu("save-reloaded-menu");
+  if(menu.saveId!==s.saveId)throw Error("The save id changed on reload: "+menu.saveId+" vs "+s.saveId);
+  const loadDialog=await openLoadDialog(menu);
+  if(loadDialog.entries<1)throw Error("The load dialog lists no saves after a reload");
+  await screenshot("load-dialog");
+  since=(await logText()).length;
+  await clickGame(...loadDialog.ok,"Load dialog: Load");
+  await waitLog("\\[browser-event\\] loaded slot=",60000,since);
+  const loaded=record(last((await logText()).slice(since),EVENT));
+  s.loaded=loaded;
+  for(const key of ["slot","mode","house","credits","buildings"])
+    if(loaded[key]!==saved[key])throw Error("Loaded "+key+" "+loaded[key]+" differs from saved "+saved[key]);
+  await page.waitForTimeout(4000);
+  await screenshot("loaded");
+  const field=await battlefieldStats(page,await canvas.screenshot(),true);
+  s.battlefield=field;
+  if(field.nonBlackShare<0.25)throw Error("The loaded match is not drawn: "+JSON.stringify(field));
+  // The computer player resumes its plan: it places another structure.
+  const loadedAt=(await logText()).length;
+  const placedByOther="\\[browser-event\\] placed name=\\S+ house=(?!"+playerHouse+"\\b)\\S+";
+  try{await waitLog(placedByOther,360000,loadedAt);}
+  catch(e){throw Error("The computer player did not build anything in 6 minutes after the load");}
+  s.computerPlaced=last((await logText()).slice(loadedAt),/\[browser-event\] placed name=(\S+) house=(\S+)/g).slice(1,3);
+  await screenshot("loaded-ai-built");
+
+  // 4. A page that reports another build refuses the save.
+  await keepLog();
+  const otherId="0123456789abcdef0123456789abcdef";
+  await page.addInitScript(id=>{window.WCTestArgs=["--save-id="+id];},otherId);
+  await page.reload();
+  const other=await startToMenu("refusal-menu");
+  if(other.saveId!==otherId)throw Error("The test save id was not used: "+other.saveId);
+  since=(await logText()).length;
+  const otherDialog=await openLoadDialog(other);
+  if(!new RegExp("\\[browser-event\\] save-refused slot="+saved.slot+" reason=build").test((await logText()).slice(since)))
+    throw Error("The load dialog did not mark the save from another build invalid");
+  await clickGame(...otherDialog.ok,"Load dialog: Load (another build)");
+  await waitLog("\\[browser-event\\] save-refused slot="+saved.slot+" reason=invalid",15000,since);
+  await page.waitForTimeout(3000);
+  await screenshot("refused");
+  if(/\[browser-event\] loaded slot=/.test((await logText()).slice(since)))throw Error("A save from another build was loaded");
+  s.refused=true;
+}
+
 async function winMatch(page,{clickGame,screenshot,logText,playerHouse,canvas}){
   const t0=Date.now();
   const steps=audit.win={steps:[]};
@@ -426,6 +814,14 @@ async function main(){
     page=await browser.newPage({viewport:{width:vw,height:vh},deviceScaleFactor:dpr});
     page.on("console",msg=>{consoleLines.push(...msg.text().split(/\r?\n/));});
     page.on("pageerror",err=>audit.pageErrors.push(String(err.stack||err)));
+    // M6: leaving during a match asks first (shell.html beforeunload). Tests
+    // that reload accept the prompt; the input test stays on the page.
+    audit.dialogs=[];
+    page.on("dialog",dialog=>{
+      audit.dialogs.push(dialog.type());
+      if(dialog.type()==="beforeunload"&&!stayOnPage)dialog.accept().catch(()=>{});
+      else dialog.dismiss().catch(()=>{});
+    });
     // Record the stack of any uncaught error (WebAssembly traps included).
     await page.addInitScript(()=>{
       window.addEventListener("error",e=>{
@@ -443,6 +839,7 @@ async function main(){
       audit.screenshots.push(filename);
     }
     await screenshot("launcher");
+    if(settingsMode)await configureSettings(page,screenshot);
     await page.locator("#play-stock").click();
     await page.waitForFunction(()=>document.getElementById("log").textContent.includes("[browser-game] menu.enter"),
       null,{timeout:45000});
@@ -491,11 +888,11 @@ async function main(){
       const m=all[all.length-1].slice(1).map(Number);
       return {ok:{x:m[0]+m[2]/2,y:m[1]+m[3]/2},maps:{x:m[4],y:m[5]},row:m[8]};
     }
-    async function clickGame(x,y,label){
+    async function clickGame(x,y,label,button="left"){
       const box=await canvas.boundingBox();
       if(!box)throw Error("Stock canvas has no visible bounds");
       const marker=await page.evaluate(()=>document.getElementById("log").textContent.length);
-      await canvas.click({position:{x:x/640*box.width,y:y/400*box.height}});
+      await canvas.click({position:{x:x/640*box.width,y:y/400*box.height},button});
       await page.waitForFunction(m=>/\[browser-input\] mouse-down x=(-?\d+) y=(-?\d+)/.test(
         document.getElementById("log").textContent.slice(m)),marker,{timeout:5000});
       const log=await page.evaluate(m=>document.getElementById("log").textContent.slice(m),marker);
@@ -575,6 +972,9 @@ async function main(){
       return [Number(c[1]),Number(c[2]),Number(c[3]),Number(c[4])];
     }
     const deployedRe=new RegExp("\\[browser-event\\] deployed name=MCV into=FACT house="+playerHouse+"\\b");
+    // With right-click orders (settings test) the move and deploy orders are
+    // right clicks; selecting stays a left click or a key.
+    const orderButton=settingsMode?"right":"left";
     // The first try is where the MCV starts, as a player would. The starting
     // units spawn around it and often block the yard's footprint
     // (Try_To_Deploy, unit.cpp); then the MCV drives to a site the engine
@@ -584,10 +984,15 @@ async function main(){
     // field or the pond's beach, so once the spawn was crowded the deploy
     // could not succeed (CI runs 46286630001, 46438932431, 46544308889).
     audit.deployAttempts=[];
+    // A deploy can finish late: the MCV turns to face south-west first, and
+    // a unit standing on the footprint delays it until it moves. PR #82's
+    // win-match (run 46663610040) deployed after the 12 s window, and the
+    // next try then found a construction yard where it looked for the MCV.
+    const deployedLate=async()=>deployedRe.test(await logText());
     async function tryDeploy(x,y,cx,cy,site){
-      await clickGame(x,y,"Deploy MCV");
+      await clickGame(x,y,"Deploy MCV",orderButton);
       const ok=await page.waitForFunction(re=>new RegExp(re).test(document.getElementById("log").textContent),
-        deployedRe.source,{timeout:12000}).then(()=>true,()=>false);
+        deployedRe.source,{timeout:20000}).then(()=>true,()=>false);
       audit.deployAttempts.push({site,at:[x,y],cell:[cx,cy],deployed:ok});
       return ok;
     }
@@ -600,7 +1005,7 @@ async function main(){
       for(let hop=0;hop<3&&(cx!==site[0]||cy!==site[1]);hop++){
         const tx=x+(site[0]-cx)*24,ty=y+(site[1]-cy)*24;
         const inView=tx>=10&&tx<=470&&ty>=24&&ty<=390;
-        await clickGame(Math.min(470,Math.max(10,tx)),Math.min(390,Math.max(24,ty)),inView?"Move MCV":"Move MCV towards site");
+        await clickGame(Math.min(470,Math.max(10,tx)),Math.min(390,Math.max(24,ty)),inView?"Move MCV":"Move MCV towards site",orderButton);
         let last="";
         for(let t=0;t<12;t++){
           await page.waitForTimeout(2500);
@@ -620,7 +1025,14 @@ async function main(){
       const model=deploySites.loadMap(source);
       audit.deploySites=deploySites.deploySites(model,[spawnX,spawnY]);
       for(const site of audit.deploySites){
-        const [x,y,cx,cy]=await driveMcvTo(site);
+        if(await deployedLate()){deployed=true;audit.deployAttempts.push({late:true});break;}
+        let drove;
+        try{drove=await driveMcvTo(site);}
+        catch(error){
+          if(!await deployedLate())throw error;
+          deployed=true;audit.deployAttempts.push({late:true});break;
+        }
+        const [x,y,cx,cy]=drove;
         if(cx!==site[0]||cy!==site[1]){
           // Stopped short: deploy there only if that spot is statically clear.
           const blocks=deploySites.footprintBlocks(model,[cx,cy]);
@@ -632,6 +1044,7 @@ async function main(){
         if((deployed=await tryDeploy(x,y,cx,cy,site)))break;
       }
     }
+    if(!deployed&&await deployedLate()){deployed=true;audit.deployAttempts.push({late:true});}
     if(!deployed)throw Error("The MCV could not be deployed: "+JSON.stringify({attempts:audit.deployAttempts,sites:audit.deploySites||[]}));
     await page.waitForTimeout(4000);
     await screenshot("deployed");
@@ -642,7 +1055,28 @@ async function main(){
     // The hooks must be off unless this test asked for them.
     const hooksOn=(await logText()).includes("[browser-test] test hooks enabled");
     if(hooksOn!==winMode)throw Error("Test hooks are "+(hooksOn?"on":"off")+" but STOCK_SCENARIO_WIN is "+(winMode?"set":"not set"));
-    if(process.env.STOCK_SCENARIO_SKIP_GAMEPLAY!=="1")await playMatch(page,{clickGame,screenshot,logText,playerHouse,canvas});
+    // M6 soak (STOCK_SCENARIO_SOAK=1): engine memory every 30 s from the
+    // start of the match to its end or the end of the observation, whichever
+    // comes first. M4 budget: heap growth over a 10-minute match <= 5%.
+    const soak=process.env.STOCK_SCENARIO_SOAK==="1";
+    const soakSamples=[];let soakTimer=null,soakDone=false;
+    const soakStart=Date.now();
+    const soakSample=async()=>{
+      if(soakDone)return;
+      try{
+        const x=await page.evaluate(t0=>({seconds:Math.round((Date.now()-t0)/1000),
+          wasmBytes:(window.Module&&window.Module.HEAPU8&&window.Module.HEAPU8.length)||null,
+          jsHeapBytes:(performance.memory&&performance.memory.usedJSHeapSize)||null,
+          maxStallMs:window.WCWatchdog.maxStallMs,
+          ended:/\[browser-event\] match-end /.test(document.getElementById("log").textContent)}),soakStart);
+        if(x.ended)soakDone=true;else soakSamples.push(x);
+      }catch(e){}
+    };
+    if(soak){await page.evaluate(()=>{window.WCWatchdog.maxStallMs=0;});await soakSample();soakTimer=setInterval(soakSample,30000);if(soakTimer.unref)soakTimer.unref();}
+    if(settingsMode)await settingsMatch(page,{clickGame,screenshot,logText,playerHouse,canvas});
+    else if(process.env.STOCK_SCENARIO_SAVE==="1")await saveMatch(page,{clickGame,screenshot,logText,playerHouse,canvas});
+    else if(process.env.STOCK_SCENARIO_INPUT==="1")await inputMatch(page,{clickGame,screenshot,logText,playerHouse,canvas});
+    else if(process.env.STOCK_SCENARIO_SKIP_GAMEPLAY!=="1")await playMatch(page,{clickGame,screenshot,logText,playerHouse,canvas});
     if(winMode)await winMatch(page,{clickGame,screenshot,logText,playerHouse,canvas});
     // M5: sound plays after the first click. The page wraps every Web Audio
     // context the engine's OpenAL creates (shell.html, WCAudio); by now the
@@ -661,6 +1095,20 @@ async function main(){
     for(let m=1;m<=observe&&!(await ended());m++){
       for(let s=0;s<12&&!(await ended());s++)await page.waitForTimeout(5000);
       if(!(await ended())&&(m%5===0||m===observe))await screenshot("observe-"+m+"m");
+    }
+    if(soak){
+      clearInterval(soakTimer);
+      await soakSample();
+      soakDone=true;
+      const base=soakSamples.find(x=>x.seconds>=60)||soakSamples[0],last=soakSamples[soakSamples.length-1];
+      const minutes=last?last.seconds/60:0;
+      const growth=base&&last&&base.wasmBytes?(last.wasmBytes-base.wasmBytes)/base.wasmBytes:null;
+      audit.soak={matchMinutes:Math.round(minutes*10)/10,samples:soakSamples,heapGrowth:growth,
+        jsHeapGrowth:base&&last&&base.jsHeapBytes?(last.jsHeapBytes-base.jsHeapBytes)/base.jsHeapBytes:null,
+        maxStallMs:last&&last.maxStallMs,matchEnded:!!(await ended())};
+      if(minutes<10)throw Error("The soak needs 10 minutes of match; it covered "+audit.soak.matchMinutes);
+      if(growth===null)throw Error("No heap samples were taken");
+      if(growth>0.05)throw Error("Heap grew "+(growth*100).toFixed(1)+"% over the match (budget 5%)");
     }
     const end=await ended();
     if(observe&&process.env.STOCK_SCENARIO_REQUIRE_END==="1"){
@@ -716,7 +1164,7 @@ async function main(){
     // DOM log is authoritative: parse one chronological stream exactly once.
     let lines=consoleLines;
     if(page){try{
-      lines=(await page.locator("#log").textContent()).split(/\r?\n/)
+      lines=priorLogLines.concat((await page.locator("#log").textContent()).split(/\r?\n/))
         .concat(consoleLines.filter(l=>l.startsWith("[browser-error]")));
       if(audit.screenshots.length===0){
         const filename="stock-scenario-failure.png";

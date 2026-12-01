@@ -44,6 +44,9 @@
 #include "common/file.h"
 #include "common/framelimit.h"
 #include "common/paths.h"
+#ifdef WC_SKIRMISH_SAVES
+#include "browser/engine/save_session.h"
+#endif
 
 /***********************************************************************************************
  * LoadOptionsClass::LoadOptionsClass -- class constructor                                     *
@@ -249,6 +252,18 @@ int LoadOptionsClass::Process(void)
     Set_Logic_Page(SeenBuff);
 
     Fill_List(&listbtn);
+#ifdef __EMSCRIPTEN__
+    // Test log: which dialog opened and how many saves it lists.
+    // Enter in the name field only ends editing, so tests click the button.
+    std::printf("[browser-event] save-dialog style=%s entries=%d ok=%d,%d cancel=%d,%d\n",
+                Style == LOAD ? "load" : (Style == SAVE ? "save" : "delete"),
+                listbtn.Count(),
+                button.X + button.Width / 2,
+                button.Y + button.Height / 2,
+                cancelbtn.X + cancelbtn.Width / 2,
+                cancelbtn.Y + cancelbtn.Height / 2);
+    std::fflush(stdout);
+#endif
 
     /*
     ** Do nothing if list is empty.
@@ -413,6 +428,10 @@ int LoadOptionsClass::Process(void)
                     process = false;
                 }
             } else {
+#ifdef WC_SKIRMISH_SAVES
+                // ADR-0007: a save from another build (or an older format).
+                Browser_Log_Save_Refused(game_num, "invalid");
+#endif
                 WWMessageBox().Process(TXT_OBSOLETE_SAVEGAME);
             }
             break;

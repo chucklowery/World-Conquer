@@ -291,6 +291,180 @@ jobs:
             build/browser-engine/stock-scenario-*.png
           if-no-files-found: warn
 
+  # M6 (ADR-0007): save a skirmish through the options menu with real input,
+  # reload the page, load the save from the main menu and find the same
+  # credits and structures, still a skirmish, with the computer building
+  # again; then a page reporting another build must refuse the save.
+  save-match:
+    name: save-match
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    needs: wasm-vanillatd
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve built stock engine
+        uses: actions/download-artifact@v4
+        with:
+          name: vanillatd-engine-wasm
+          path: build/browser-engine
+      - name: Retrieve original data pack
+        uses: actions/download-artifact@v4
+        with:
+          name: world-conquer-data-pack
+          path: build/browser-engine/data
+      - name: Install headless Chromium
+        run: |
+          npm --prefix browser/engine install --no-save --no-package-lock playwright@1.56.1
+          npm exec --prefix browser/engine -- playwright install chromium
+          npm exec --prefix browser/engine -- playwright install-deps chromium
+      - name: Save, reload the page and load a skirmish (strict)
+        env:
+          STOCK_SCENARIO_PAGE: vanillatd.html?play
+          STOCK_SCENARIO_SAVE: '1'
+        run: node browser/engine/check-stock-scenario.js
+      - name: Publish save-match audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: save-match-audit
+          path: |
+            build/browser-engine/stock-scenario-audit.json
+            build/browser-engine/stock-scenario-log.txt
+            build/browser-engine/stock-scenario-*.png
+          if-no-files-found: warn
+
+  # M6: during play no browser shortcut acts (keys, Ctrl+wheel, mouse
+  # back/forward) while the engine still gets its keys; a hidden tab pauses
+  # the match and its sound; every dialog of the options menu opens and
+  # closes with no main-thread stall over 250 ms; leaving asks first.
+  input-match:
+    name: input-match
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    needs: wasm-vanillatd
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve built stock engine
+        uses: actions/download-artifact@v4
+        with:
+          name: vanillatd-engine-wasm
+          path: build/browser-engine
+      - name: Retrieve original data pack
+        uses: actions/download-artifact@v4
+        with:
+          name: world-conquer-data-pack
+          path: build/browser-engine/data
+      - name: Install headless Chromium
+        run: |
+          npm --prefix browser/engine install --no-save --no-package-lock playwright@1.56.1
+          npm exec --prefix browser/engine -- playwright install chromium
+          npm exec --prefix browser/engine -- playwright install-deps chromium
+      - name: Browser shortcuts, hidden tab, dialogs and leave prompt (strict)
+        env:
+          STOCK_SCENARIO_PAGE: vanillatd.html?play
+          STOCK_SCENARIO_INPUT: '1'
+        run: node browser/engine/check-stock-scenario.js
+      - name: Publish input-match audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: input-match-audit
+          path: |
+            build/browser-engine/stock-scenario-audit.json
+            build/browser-engine/stock-scenario-log.txt
+            build/browser-engine/stock-scenario-*.png
+          if-no-files-found: warn
+
+  # M6 settings (ADR-0009): the play view's panel chooses right-click
+  # orders, a scroll speed, a key binding and the game size; they persist
+  # across a reload and the engine reads them; the MCV is moved and deployed
+  # with right clicks, and a left click on open ground only deselects.
+  settings-match:
+    name: settings-match
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    needs: wasm-vanillatd
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve built stock engine
+        uses: actions/download-artifact@v4
+        with:
+          name: vanillatd-engine-wasm
+          path: build/browser-engine
+      - name: Retrieve original data pack
+        uses: actions/download-artifact@v4
+        with:
+          name: world-conquer-data-pack
+          path: build/browser-engine/data
+      - name: Install headless Chromium
+        run: |
+          npm --prefix browser/engine install --no-save --no-package-lock playwright@1.56.1
+          npm exec --prefix browser/engine -- playwright install chromium
+          npm exec --prefix browser/engine -- playwright install-deps chromium
+      - name: Settings persist and right-click orders work (strict)
+        env:
+          STOCK_SCENARIO_PAGE: vanillatd.html?play
+          STOCK_SCENARIO_SETTINGS: '1'
+        run: node browser/engine/check-stock-scenario.js
+      - name: Publish settings-match audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: settings-match-audit
+          path: |
+            build/browser-engine/stock-scenario-audit.json
+            build/browser-engine/stock-scenario-log.txt
+            build/browser-engine/stock-scenario-*.png
+          if-no-files-found: warn
+
+  # M6 soak (M4 budget: heap growth over a 10-minute match <= 5%) on the
+  # largest map, after the player has built a base. Pushes to vanilla and
+  # manual runs only; it takes about 20 minutes.
+
+  # M6 soak (M4 budget: heap growth over a 10-minute match <= 5%) on the
+  # largest map, after the player has built a base. Pushes to vanilla and
+  # manual runs only; it takes about 20 minutes.
+  soak:
+    name: soak
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    needs: wasm-vanillatd
+    if: github.event_name != 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve built stock engine
+        uses: actions/download-artifact@v4
+        with:
+          name: vanillatd-engine-wasm
+          path: build/browser-engine
+      - name: Retrieve original data pack
+        uses: actions/download-artifact@v4
+        with:
+          name: world-conquer-data-pack
+          path: build/browser-engine/data
+      - name: Install headless Chromium
+        run: |
+          npm --prefix browser/engine install --no-save --no-package-lock playwright@1.56.1
+          npm exec --prefix browser/engine -- playwright install chromium
+          npm exec --prefix browser/engine -- playwright install-deps chromium
+      - name: Play a 10-minute match within the heap budget (strict)
+        env:
+          STOCK_SCENARIO_PAGE: vanillatd.html?play
+          STOCK_SCENARIO_MAP_ROW: '2'
+          STOCK_SCENARIO_OBSERVE_MINUTES: '10'
+          STOCK_SCENARIO_SOAK: '1'
+        run: node browser/engine/check-stock-scenario.js
+      - name: Publish soak audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: soak-audit
+          path: |
+            build/browser-engine/stock-scenario-audit.json
+            build/browser-engine/stock-scenario-log.txt
+            build/browser-engine/stock-scenario-*.png
+          if-no-files-found: warn
+
   # M3: a full match against the engine's computer player. The human player
   # deploys and then idles; the computer must build a base, harvest and
   # attack until it wins, the end-of-match score screen must draw, and the

@@ -71,6 +71,7 @@
 #ifdef __EMSCRIPTEN__
 #include "../browser/engine/cooperative.h"
 #include "../browser/engine/test_hooks.h"
+#include "../browser/engine/browser_pause.h"
 #endif
 #include "common/paths.h"
 #include "common/vqatask.h"
@@ -1583,6 +1584,17 @@ bool Main_Loop()
     int x;
     int y;
     int framedelay;
+
+#ifdef __EMSCRIPTEN__
+    /*
+    **	M6: a single-player game pauses while the browser tab is hidden
+    **	(browser/engine/browser_pause.h). Skip the frame and yield.
+    */
+    if ((GameToPlay == GAME_NORMAL || GameToPlay == GAME_SKIRMISH) && Browser_Paused()) {
+        Frame_Limiter();
+        return (!GameActive);
+    }
+#endif
 
     //	InMainLoop = true;
 

@@ -885,6 +885,11 @@ static void Garble_Message(char* buf)
  *=========================================================================*/
 int Surrender_Dialog(void)
 {
+#ifdef __EMSCRIPTEN__
+    // Test log: the dialog opened (M6 modal-loop audit).
+    std::printf("[browser-event] dialog name=surrender\n");
+    std::fflush(stdout);
+#endif
     int factor = (SeenBuff.Get_Width() == 320) ? 1 : 2;
     /*........................................................................
     Dialog & button dimensions

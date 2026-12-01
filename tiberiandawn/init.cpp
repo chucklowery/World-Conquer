@@ -53,6 +53,9 @@
 #include "common/vqaconfig.h"
 #include "common/wspudp.h"
 #include "common/paths.h"
+#ifdef __EMSCRIPTEN__
+#include "common/settings.h"
+#endif
 #include "common/winasm.h"
 #include <time.h>
 
@@ -630,6 +633,16 @@ bool Init_Game(int, char*[])
     ** dialogs are invoked.  (GameSpeed must be synchronized between systems.)
     */
     Options.Load_Settings();
+#ifdef __EMSCRIPTEN__
+    // Test log (M6 settings): what the engine read from conquer.ini.
+    std::printf("[browser-event] settings right-click-orders=%d hd-scale=%d scroll-rate=%d game-speed=%d key-stop=%d\n",
+                Settings.Options.RightClickOrders ? 1 : 0,
+                Settings.Video.HDScale,
+                Options.ScrollRate,
+                Options.GameSpeed,
+                (int)Options.KeyStop);
+    std::fflush(stdout);
+#endif
 
     /*
     ** Now that conquer.ini has been read, we can check if we need zounds.mix.

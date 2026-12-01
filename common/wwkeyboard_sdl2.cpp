@@ -96,6 +96,13 @@ void WWKeyboardClassSDL2::Fill_Buffer_From_System(void)
             case SDL_WINDOWEVENT_EXPOSED:
             case SDL_WINDOWEVENT_RESTORED:
             case SDL_WINDOWEVENT_FOCUS_GAINED:
+#ifdef __EMSCRIPTEN__
+            // In the browser a hidden tab sends HIDDEN (Focus_Loss below) and
+            // showing it again sends only SHOWN; without this the game kept
+            // GameInFocus false, so every lock of the visible page failed and
+            // the sidebar and dialogs no longer drew (M6 tab handling).
+            case SDL_WINDOWEVENT_SHOWN:
+#endif
                 Focus_Restore();
                 break;
             case SDL_WINDOWEVENT_HIDDEN:

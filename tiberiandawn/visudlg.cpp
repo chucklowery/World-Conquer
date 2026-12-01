@@ -72,6 +72,11 @@ int VisualControlsClass::Init(void)
  *=============================================================================================*/
 void VisualControlsClass::Process(void)
 {
+#ifdef __EMSCRIPTEN__
+    // Test log: the dialog opened (M6 modal-loop audit).
+    std::printf("[browser-event] dialog name=visual\n");
+    std::fflush(stdout);
+#endif
     static int _titles[4] = {TXT_BRIGHTNESS, TXT_COLOR, TXT_CONTRAST, TXT_TINT};
 
     enum

@@ -79,6 +79,9 @@
 #include "hdlayer.h"
 #include "common/fading.h"
 #include "ccini.h"
+#ifdef WC_BROWSER_UI
+#include "common/settings.h"
+#endif
 
 /*
 **	These layer control elements are used to group the displayable objects
@@ -3357,6 +3360,45 @@ int DisplayClass::TacticalClass::Action(unsigned flags, KeyNumType& key)
         if (cell != Map.ZoneCell) {
             Map.Set_Cursor_Pos(cell);
         }
+
+#ifdef WC_BROWSER_UI
+        /*
+        **	M6 order scheme option ([Options] RightClickOrders): a right click
+        **	gives the order a classic left click would give here, and a left
+        **	click only selects (or, on open ground, clears the selection). Box
+        **	selection, and the placement, repair, sell and targeting modes,
+        **	keep the classic buttons, so a right click still cancels them.
+        */
+        if (Settings.Options.RightClickOrders && !Map.PendingObject && !Map.IsRepairMode && !Map.IsSellMode
+            && !Map.IsTargettingMode) {
+            bool const order = CurrentObject.Count() && action != ACTION_NONE && action != ACTION_SELECT
+                               && action != ACTION_TOGGLE_SELECT;
+            if (flags & RIGHTPRESS) {
+                flags &= ~RIGHTPRESS;
+                if (order) {
+#ifdef __EMSCRIPTEN__
+                    std::printf("[browser-event] right-click-order action=%d selected=%d\n",
+                                (int)action,
+                                CurrentObject.Count());
+                    std::fflush(stdout);
+#endif
+                    Map.Mouse_Left_Release(cell, x, y, object, action);
+                }
+            }
+            if ((flags & LEFTRELEASE) && !Map.IsRubberBand && order) {
+                if (object && object->Class_Of().IsSelectable) {
+                    action = ACTION_SELECT;
+                } else {
+                    Unselect_All();
+                    flags &= ~LEFTRELEASE;
+                }
+#ifdef __EMSCRIPTEN__
+                std::printf("[browser-event] left-click %s\n", action == ACTION_SELECT ? "select" : "deselect");
+                std::fflush(stdout);
+#endif
+            }
+        }
+#endif
 
         /*
         **	A right mouse button press cancels the current action or selection.

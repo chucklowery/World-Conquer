@@ -225,6 +225,20 @@ ThemeType ThemeClass::Next_Song(ThemeType theme)
         theme = Next_Song(THEME_PICK_ANOTHER);
     } else {
         if (theme == THEME_PICK_ANOTHER || (!_themes[theme].Repeat && !Options.IsScoreRepeat)) {
+#ifdef __EMSCRIPTEN__
+            /*
+            **	The browser data pack ships no music, so no theme is allowed and
+            **	both searches below would spin forever (seen after loading a
+            **	save from the main menu, which queues the title theme).
+            */
+            bool any = false;
+            for (int t = THEME_FIRST; t <= THEME_LAST && !any; t++) {
+                any = Is_Allowed((ThemeType)t);
+            }
+            if (!any) {
+                return (THEME_NONE);
+            }
+#endif
             if (Options.IsScoreShuffle) {
 
                 /*

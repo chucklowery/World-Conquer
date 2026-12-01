@@ -51,6 +51,9 @@ int Browser_Data_Probe(const char* argv0);
 int Browser_Shape_Probe(const char* argv0);
 int Browser_Wireframe_Probe(const char* argv0);
 #include "browser/engine/test_hooks.h"
+#ifdef WC_SKIRMISH_SAVES
+#include "browser/engine/save_session.h"
+#endif
 #endif
 
 bool Read_Private_Config_Struct(FileClass& file, NewConfigType* config);
@@ -233,6 +236,10 @@ int main(int argc, char** argv)
     }
     // CI-only: --browser-test-hooks (browser/engine/test_hooks.cpp).
     Browser_Test_Hooks_Parse(argc, argv);
+#ifdef WC_SKIRMISH_SAVES
+    // ADR-0007: the build identity the page derived (--save-id).
+    Browser_Save_Session_Parse(argc, argv);
+#endif
     std::printf("[browser-game] game startup entered; initializing paths and SDL2.\n");
 #endif
     UtfArgs args(argc, argv);

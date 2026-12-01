@@ -43,6 +43,8 @@ public:
     struct
     {
         bool MouseWheelScrolling;
+        // Browser build (M6): right-click gives orders, left-click selects.
+        bool RightClickOrders;
     } Options;
 };
 
