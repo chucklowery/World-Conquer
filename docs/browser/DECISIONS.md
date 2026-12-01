@@ -286,3 +286,258 @@ intercepts (`DLL_Draw_Intercept`, conquer.cpp) were made for.
   roster must stay inside the M4 budget.
 - Sidebar chrome, dialogs and text stay 1x (pixel art, scaled); the build
   cameos are recorded in the sidebar window.
+
+## ADR-0007: Skirmish saves through the engine's own save and load
+**Status:** Accepted on 2026-12-01 (owner accepted the recommended options in
+the M6/M7 readiness review). Roadmap: M6 "Saves". ADR-0003 stands: the engine
+saves and restores the game; the page only stores and moves files.
+
+### Context
+Skirmish is the only mode the site offers, and the stock engine cannot save
+it:
+- **The menu.** `GameOptionsClass::Process` drops Load, Save and Restate
+  unless `GameToPlay == GAME_NORMAL` (`tiberiandawn/goptions.cpp:120`).
+- **The file.** `Save_Misc_Values` stores the scenario, difficulty, frame
+  and waypoints, but not the skirmish session: `GameToPlay`, `ScenPlayer`,
+  the `MPlayer*` values (player and AI house counts, colours, bases,
+  credits, crystal) or `Special.IsTGrowth`/`IsTSpread`. `Load_Game` fixes up
+  the skirmish houses from the *current* `MPlayerCount + MPlayerGhosts`
+  (`saveload.cpp:505`) and resets `ScenPlayer` from the player's house
+  (`saveload.cpp:925-945`). After a page reload those globals hold
+  main-menu values, so a loaded match would fix up the wrong houses, judge
+  win and loss as a campaign mission and could switch crystal regrowth.
+- **Precedents in this repository.** Red Alert writes a flag and a session
+  block into its saves (`redalert/saveload.cpp:276`,
+  `Save_MPlayer_Values`). The Remastered TD build reads its own block before
+  anything else (`saveload.cpp:339-348`, `DLLLoad`), and its `CNC_Save_Load`
+  sets `GameToPlay` before calling `Load_Game` (`dllinterface.cpp`).
+- **Storage.** `/game/user` is the engine's user path in the browser
+  (`common/paths_posix.cpp:218`). The page already mounts it on IDBFS and
+  syncs it every 15 s and when the tab is hidden (`shell.html:555-580`).
+- **Versioning.** `SAVEGAME_VERSION` (`saveload.cpp:55`) is a *sum* of class
+  sizes, so two layout changes can cancel out and pass the check.
+
+### Decision
+1. **Engine saves in skirmish.** `WC_SKIRMISH_SAVES` (set only for the
+   Emscripten target in `tiberiandawn/CMakeLists.txt`, beside
+   `WC_BROWSER_UI`) enables skirmish saves. Native builds keep the stock
+   behaviour and file format.
+2. **Menus.** Under the macro, the in-game options menu shows Load and Save
+   in `GAME_SKIRMISH`. Restate stays hidden and Delete stays Resign. The main
+   menu's existing Load (`init.cpp:1075`) loads campaign and skirmish saves
+   alike.
+3. **Session block inside the save.** Every save written by a build with
+   the macro carries a block directly after the version word. The save list
+   (`Get_Savefile_Info`, which reads only the header and version) is
+   unchanged. The block holds:
+   - a magic tag (`WCSV`), a block version and the block's byte length;
+   - the build identity (decision 4);
+   - `GameToPlay`, `ScenPlayer`, `Special.IsTGrowth`, `Special.IsTSpread`
+     and `Special.IsCaptureTheFlag`;
+   - the skirmish values: `MPlayerCount`, `MPlayerGhosts`, `MPlayerBases`,
+     `MPlayerCredits`, `MPlayerTiberium`, `MPlayerGoodies`,
+     `MPlayerColorIdx`, `MPlayerHouse`, `MPlayerLocalID`, `MPlayerID[]`,
+     `MPlayerHouses[]` and `MPlayerNames[]`.
+
+   `Load_Game` reads the version and the block **before** `Clear_Scenario`
+   and sets these globals first, so clearing the scenario, loading the map
+   and houses, and the post-load fixups all see the saved session. Under the
+   macro `SAVEGAME_VERSION` adds a constant, so a build without the macro
+   refuses these saves instead of misreading them, and the reverse.
+   The implementing session traces every read of `MPlayer*` and `Special`
+   in the game loop, the win and loss checks and the score screen, adds
+   any value missing from this list, and records the final list in its
+   session log.
+4. **Build identity; saves from another build are refused.** The page
+   passes `--save-id=<id>` to `main()`. The ID is the first 16 hex digits
+   of the SHA-256 of `vanillatd.wasm`, then the first 16 of a SHA-256 over
+   the sorted `data/` entries in `site.json` (path and SHA-256 of each). The
+   block stores it, and a save whose ID differs is refused with the
+   engine's obsolete-save message (`TXT_OBSOLETE_SAVEGAME`, given an
+   authored label in `tools/content/boot-pack.js`). A deploy that changes
+   neither the engine nor the data keeps saves loadable. There is no
+   migration before 1.0; the play view says so beside the save buttons.
+5. **Storage stays IDBFS.** The roadmap's OPFS is dropped: IDBFS is already
+   mounted and works in Chromium, Firefox and WebKit, and OPFS would need
+   WasmFS or a custom backend. After each save the engine logs
+   `[browser-event] saved slot=N` and the page calls `FS.syncfs(false)` at
+   once, so a reload straight after saving keeps the save. The 15 s and
+   tab-hide syncs stay.
+6. **Export and import.** The play view lists `/game/user/SAVEGAME.*`.
+   Export downloads a save unchanged. Import writes a chosen file into a
+   free slot in `/game/user` and syncs. The engine stays the only
+   validator: an imported save from another build is refused when it is
+   loaded.
+7. **Autosave and resume (a later session, same format).** The page asks
+   the engine to save into a reserved slot when the tab is hidden and every
+   few minutes, through an exported request handled at the next frame
+   boundary in the main loop (the `test_hooks.cpp` pattern; never from a
+   JavaScript callback, see `cooperative.h`). A "Resume last match" button
+   loads that slot. It is not part of the M6 gate.
+8. **CI gate.** A `STOCK_SCENARIO_SAVE=1` mode in `check-stock-scenario.js`:
+   1. Start the strict skirmish and place two structures.
+   2. Save to slot 1 through the options menu with real input.
+   3. Wait for the `saved` event and the sync, then reload the page.
+   4. Load slot 1 from the main menu.
+   5. Assert the same credits and structures, `GameToPlay` logged as
+      skirmish, and the computer placing at least one more structure after
+      the load.
+   6. Restart the page with a different `--save-id` and assert the save is
+      refused with the message, without a crash.
+
+   Native CI (Linux, Windows, MinGW) stays green.
+
+### Alternatives
+- **Campaign-only saves:** no engine change, but nothing to save until M7
+  delivers missions.
+- **Snapshot WebAssembly memory from JavaScript:** about 100 MB per save,
+  any engine update breaks it, the Asyncify stack makes it fragile, and it
+  bypasses the engine (ADR-0003).
+- **Sidecar file for the session:** the save and its sidecar can be
+  separated on export, and the engine would need new calls to report and
+  accept the values.
+- **Block at the end of the file (Red Alert's order):** it would be read
+  after the map and houses had loaded with the wrong globals.
+- **OPFS:** needs WasmFS or a custom backend, for no benefit at save-file
+  sizes.
+- **Keeping old saves loadable across updates:** needs a frozen save format
+  and versioned deploys; reconsider in M9 or after 1.0.
+
+### Consequences
+- Browser saves and native saves are different formats by design.
+- Before 1.0, every engine or data change makes earlier saves unloadable.
+- The computer player resumes its plan, because the stock code saves the
+  houses and the AI base whole (`Houses.Save`, `Base.Save`); the CI gate
+  checks that it keeps building.
+- Saving and loading run inside the engine's dialogs and count against the
+  250 ms stall budget, which the M6 modal-loop audit measures.
+- Multiplayer saves (M8) are out of scope. The block's version field
+  leaves room to add them.
+
+## ADR-0008: Balance values come from RULES.INI (per-type overrides)
+**Status:** Accepted on 2026-12-01 (owner chose option A in section 5.1 of
+`docs/milestones/M6-M7-readiness-review.md`). Roadmap: M7. ADR-0003 stands:
+the engine runs the rules; the data pack supplies the numbers.
+
+### Context
+- The M7 roadmap assumes "all tuning is data (INI and scenarios)". In this
+  engine it is not. `RulesClass::Process` reads only the `[AI]`, `[IQ]` and
+  difficulty sections (`[Easy]`, `[Normal]`, `[Difficult]`;
+  `tiberiandawn/rules.cpp:257-264`, `:470-472`). Cost, strength, speed,
+  armour, weapons, prerequisites and owners are compiled into `udata.cpp`,
+  `idata.cpp`, `bdata.cpp` and `aadata.cpp`. Weapons and warheads are
+  `const` arrays (`const.cpp:69`, `:103`; `externs.h:366-367`).
+- The M7 balance harness needs many small, fast changes. Editing C++ for
+  each one mixes design with engine work and needs an engine rebuild.
+- Red Alert, in this repository, reads per-type INI sections
+  (`Read_INI(CCINIClass&)` in `redalert/bdata.cpp`, `hdata.cpp` and
+  others), so the idea and most key names have a precedent.
+- In skirmish, each house's biases come from the house type it acts like
+  (`house.cpp:245`): `GoodGuy` for Aster players, `BadGuy` for Forge.
+- `roster.cpp` (ADR-0005) lets both houses build the whole roster; M7 needs
+  a roster per faction.
+- **Shadowing.** The browser pack ships no `RULES.INI`. When it is missing
+  the engine writes a stock copy (`init.cpp:643-649`), and writes with
+  relative names land in the user path (`common/cdfile.cpp:124`), which is
+  `/game/user` on IndexedDB. The user path is searched first
+  (`cdfile.cpp:148`). Once the pack ships a `RULES.INI`, a returning
+  player's stale copy would override it.
+
+### Decision
+1. **A guarded reader.** `WC_TYPE_RULES` (set only for the Emscripten
+   target in `tiberiandawn/CMakeLists.txt`, beside `WC_MINIMUM_ROSTER`)
+   compiles `browser/engine/type_rules.cpp`. It reads the `RuleINI` the
+   engine has already loaded (`init.cpp:472-475`) and applies the overrides
+   once, right after `Browser_Apply_Roster()` (`init.cpp:577`). Native
+   builds keep the compiled values and ignore these sections.
+2. **Sections and keys (version 1).** Values not given keep their compiled
+   values.
+   - **Units, infantry, aircraft and buildings**, by their engine INI names
+     (`[MTNK]`, `[E1]`, `[PROC]`...): `Cost`, `Strength`, `Armor` (none,
+     wood, aluminum, steel, concrete), `Sight` (cells), `Speed` (the
+     engine's 0-255 speed units), `Primary` and `Secondary` (a weapon
+     section name or `none`), `Prerequisite` (building names), `TechLevel`
+     and `Owner` (`GoodGuy`, `BadGuy`, or both).
+   - Vehicles and aircraft also take `ROT`. Buildings also take `Power`,
+     `Drain` and `Capacity`.
+   - **Weapons**, by their enum names (`[WEAPON_RIFLE]`...): `Damage`
+     (0-255), `ROF` (0-255 frames) and `Range` (cells, fractions allowed,
+     stored as leptons).
+   - **Warheads** (`[WARHEAD_SA]`...): `Spread`, and `Verses`, five
+     percentages in armour order, stored with 0x100 as 100%.
+   - **Faction biases**, `[GoodGuy]` and `[BadGuy]`: `FirePower`,
+     `Groundspeed`, `Airspeed`, `Armor`, `ROF`, `Cost` and `BuildTime`,
+     the same names the stock difficulty sections use. They multiply with
+     the difficulty biases, as `Assign_Handicap` already does.
+
+   Adding a key later is a C++ change plus an addendum to this ADR. The key
+   list here is the contract.
+3. **Per-faction rosters are data.** `roster.cpp` keeps deciding what can
+   be built at all: only types with final art, the safety net behind the
+   CI wireframe audit. `Owner=` in `RULES.INI`, applied after it, decides
+   which faction builds each type. `Can_Build` checks ownership
+   (`house.cpp:557`) against the producing building's `ActLike`
+   (`building.cpp:2469`, `bdata.cpp:4153`), which is the faction of whoever
+   built it, so this gives Aster and Forge separate rosters without new code
+   paths. A captured factory keeps its original faction's list, as in the
+   stock game.
+4. **Writable tables.** Under the macro, `Weapons[]` and `Warheads[]` are
+   defined without `const`: one macro spelling that means `const` in native
+   builds and nothing in the browser build. Writing to a `const` object is
+   undefined behaviour, and the optimiser may have folded its values. The
+   type objects are changed the way `roster.cpp` already changes them,
+   through `As_Reference`. After applying, the engine reads every changed
+   value back through the normal accessors, logs it
+   (`[browser-event] rules key=... value=...`), and logs
+   `[browser-event] rules applied=N`.
+5. **One source, read from the pack only.** The file lives in the
+   repository as `game/content/rules/RULES.INI` (original, CC0,
+   hand-edited). It is the single source for balance, difficulty and AI
+   values. The pack build validates it and copies it loose into `/game`,
+   like the scenario INI files, with a `PROVENANCE.json` entry. Under the
+   macro the engine opens `RULES.INI` from the data path only and never
+   writes the default copy, so a stale `/game/user/RULES.INI` can no longer
+   override it. The page deletes that stale copy once.
+   `RULES.INI` is part of the data digest in ADR-0007's save ID, so a
+   balance change correctly makes earlier saves unloadable. M8 compares the
+   same digest between players.
+6. **Strict checking, twice.**
+   - **At pack build:** a Node validator (`tools/content/rules.js`, tested
+     by `test-rules.js`) fails the build on an unknown section or key, a
+     value outside its C++ type's range, or an unknown weapon, building or
+     house name.
+   - **In the engine:** anything it cannot apply logs
+     `[browser-event] rules-error section=... key=...`, and every match
+     job fails on such a line, as it does on a wireframe draw.
+7. **Baseline.** The implementing session writes the first `RULES.INI` with
+   every version 1 key for the roster types at its compiled value, from a
+   one-off engine dump that is not shipped. The faction design notes and
+   balance passes then start from the real numbers.
+8. **CI.**
+   - The validator's unit tests.
+   - In the strict skirmish: `rules applied` logged, zero `rules-error`
+     lines, and every logged read-back value equal to the file.
+   - A fixture pack with one changed `Cost` and one changed `Owner`, which
+     the skirmish dialog's build list and the sidebar price must reflect.
+   - Native CI (Linux, Windows, MinGW) stays green.
+
+### Alternatives
+- **Option B, editing the `*data.cpp` constants under a browser macro:** no
+  new code path, but every balance change becomes an engine change and a
+  rebuild.
+- **Every field, Red Alert style:** too broad to validate and test; keys
+  are added on demand by addendum.
+- **Overrides in scenario INI files** (per-mission balance, Red Alert style):
+  not now. The same reader can serve them later for campaign missions.
+- **Unvalidated keys:** a typo would silently do nothing.
+
+### Consequences
+- Balance passes and the M7 harness change data only; locally a pack
+  rebuild is enough.
+- Browser and native builds can differ in balance, as they already differ
+  in roster.
+- A mistake in `RULES.INI` fails the pack build or the match jobs; it is
+  never silently ignored.
+- The AI follows the same numbers: its threat scoring (`techno.cpp:4764`,
+  `:4812`) and production choices read the same fields.
+- Weapons and warheads become writable globals in the browser build only.

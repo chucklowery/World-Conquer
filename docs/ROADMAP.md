@@ -98,8 +98,10 @@ must be split into named sessions in `docs/milestones/` before it starts.
 
 ### Definition of done (every PR)
 
-- Native CI (Linux, macOS, Windows, MinGW) stays green; engine changes are
-  guarded by `__EMSCRIPTEN__` or a named macro.
+- Native CI (Linux, Windows, MinGW) stays green; engine changes are
+  guarded by `__EMSCRIPTEN__` or a named macro. macOS CI is paused
+  (2026-12-01, manual dispatch only; `macos.yml`) because hosted runners
+  were often unavailable.
 - No EA data, trademarks or franchise terms (`test-boot-pack.js` enforces
   this for strings).
 - Generated binaries are built in CI, never committed; `PROVENANCE.json`
@@ -452,9 +454,12 @@ budget jobs pass, and the owner signs off a side-by-side capture.
 
 Track: Platform. It can run alongside M5 because it touches different files.
 
-- [ ] **Saves.** The engine's own save/load, persisted to OPFS (IndexedDB
-      fallback), with export and import of save files. Saves carry the pack
-      SHA so a mismatched pack gives a clear message, not a crash.
+- [ ] **Saves.** The engine's own save/load, enabled in skirmish
+      ([ADR-0007](browser/DECISIONS.md#adr-0007-skirmish-saves-through-the-engines-own-save-and-load)),
+      persisted to IndexedDB (IDBFS, already mounted on `/game/user`), with
+      export and import of save files. Saves carry the engine and data
+      identity, so a save from another build gives a clear message, not a
+      crash.
 - [ ] **Modal-loop audit** (moved from M1): every dialog, options screen and
       save/load path yields to the browser; no stall over 250 ms.
 - [ ] **Browser input conflicts.** No browser shortcut fires during play:
@@ -497,7 +502,10 @@ desync, **or** the report names each blocker and how M8 must change.
 ### M7: Game design and content depth (ongoing, after M5)
 
 Tracks: Design and Data. All tuning is data (INI and scenarios), so it
-iterates quickly.
+iterates quickly. The engine compiles unit, weapon and faction values in,
+so [ADR-0008](browser/DECISIONS.md#adr-0008-balance-values-come-from-rulesini-per-type-overrides)
+makes them overridable from `RULES.INI`, including which faction builds
+each type; session M7a implements it first.
 
 - [ ] **Faction identity.** A one-page design note per faction (strengths,
       weaknesses, signature units) in `docs/browser/R05_ORIGINAL_FACTIONS.md`;

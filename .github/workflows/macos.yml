@@ -1,9 +1,12 @@
 name: macos
 
+# Paused on 2026-12-01 (owner decision): hosted macOS runners were often
+# unavailable, which left vanilla red with no code fault. The workflow runs
+# only when started by hand from the Actions tab. To resume, restore:
+#   pull_request:
+#   push:
+#     branches: [vanilla]
 on:
-  pull_request:
-  push:
-    branches: [vanilla]
   workflow_dispatch:
 
 permissions:
