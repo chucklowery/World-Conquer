@@ -1042,6 +1042,24 @@ async function main(){
     // The hooks must be off unless this test asked for them.
     const hooksOn=(await logText()).includes("[browser-test] test hooks enabled");
     if(hooksOn!==winMode)throw Error("Test hooks are "+(hooksOn?"on":"off")+" but STOCK_SCENARIO_WIN is "+(winMode?"set":"not set"));
+    // M6 soak (STOCK_SCENARIO_SOAK=1): engine memory every 30 s from the
+    // start of the match to its end or the end of the observation, whichever
+    // comes first. M4 budget: heap growth over a 10-minute match <= 5%.
+    const soak=process.env.STOCK_SCENARIO_SOAK==="1";
+    const soakSamples=[];let soakTimer=null,soakDone=false;
+    const soakStart=Date.now();
+    const soakSample=async()=>{
+      if(soakDone)return;
+      try{
+        const x=await page.evaluate(t0=>({seconds:Math.round((Date.now()-t0)/1000),
+          wasmBytes:(window.Module&&window.Module.HEAPU8&&window.Module.HEAPU8.length)||null,
+          jsHeapBytes:(performance.memory&&performance.memory.usedJSHeapSize)||null,
+          maxStallMs:window.WCWatchdog.maxStallMs,
+          ended:/\[browser-event\] match-end /.test(document.getElementById("log").textContent)}),soakStart);
+        if(x.ended)soakDone=true;else soakSamples.push(x);
+      }catch(e){}
+    };
+    if(soak){await page.evaluate(()=>{window.WCWatchdog.maxStallMs=0;});await soakSample();soakTimer=setInterval(soakSample,30000);if(soakTimer.unref)soakTimer.unref();}
     if(settingsMode)await settingsMatch(page,{clickGame,screenshot,logText,playerHouse,canvas});
     else if(process.env.STOCK_SCENARIO_SAVE==="1")await saveMatch(page,{clickGame,screenshot,logText,playerHouse,canvas});
     else if(process.env.STOCK_SCENARIO_INPUT==="1")await inputMatch(page,{clickGame,screenshot,logText,playerHouse,canvas});
@@ -1061,32 +1079,23 @@ async function main(){
     // computer players do (STOCK_SCENARIO_OBSERVE_MINUTES, default off).
     const observe=Number(process.env.STOCK_SCENARIO_OBSERVE_MINUTES||0);
     const ended=()=>page.evaluate(()=>/\[browser-event\] match-end result=(\w+)/.exec(document.getElementById("log").textContent));
-    // M6 soak (STOCK_SCENARIO_SOAK=1): engine memory every 30 s while the
-    // match runs. M4 budget: heap growth over a 10-minute match <= 5%.
-    const soak=process.env.STOCK_SCENARIO_SOAK==="1";
-    const samples=[];
-    const observeStart=Date.now();
-    const sample=async()=>samples.push(await page.evaluate(t0=>({seconds:Math.round((Date.now()-t0)/1000),
-      wasmBytes:(window.Module&&window.Module.HEAPU8&&window.Module.HEAPU8.length)||null,
-      jsHeapBytes:(performance.memory&&performance.memory.usedJSHeapSize)||null,
-      maxStallMs:window.WCWatchdog.maxStallMs}),observeStart));
-    if(soak){await page.evaluate(()=>{window.WCWatchdog.maxStallMs=0;});await sample();}
     for(let m=1;m<=observe&&!(await ended());m++){
-      for(let s=0;s<12&&!(await ended());s++){
-        await page.waitForTimeout(5000);
-        if(soak&&s%6===5)await sample();
-      }
+      for(let s=0;s<12&&!(await ended());s++)await page.waitForTimeout(5000);
       if(!(await ended())&&(m%5===0||m===observe))await screenshot("observe-"+m+"m");
     }
     if(soak){
-      const minutes=(Date.now()-observeStart)/60000;
-      const base=samples.find(x=>x.seconds>=60)||samples[0],end=samples[samples.length-1];
-      const growth=base&&end&&base.wasmBytes?(end.wasmBytes-base.wasmBytes)/base.wasmBytes:null;
-      audit.soak={minutes:Math.round(minutes*10)/10,samples,heapGrowth:growth,
-        maxStallMs:end&&end.maxStallMs,matchEnded:!!(await ended())};
-      if(minutes<10)throw Error("The soak needs 10 minutes of match time; the match ended after "+audit.soak.minutes);
+      clearInterval(soakTimer);
+      await soakSample();
+      soakDone=true;
+      const base=soakSamples.find(x=>x.seconds>=60)||soakSamples[0],last=soakSamples[soakSamples.length-1];
+      const minutes=last?last.seconds/60:0;
+      const growth=base&&last&&base.wasmBytes?(last.wasmBytes-base.wasmBytes)/base.wasmBytes:null;
+      audit.soak={matchMinutes:Math.round(minutes*10)/10,samples:soakSamples,heapGrowth:growth,
+        jsHeapGrowth:base&&last&&base.jsHeapBytes?(last.jsHeapBytes-base.jsHeapBytes)/base.jsHeapBytes:null,
+        maxStallMs:last&&last.maxStallMs,matchEnded:!!(await ended())};
+      if(minutes<10)throw Error("The soak needs 10 minutes of match; it covered "+audit.soak.matchMinutes);
       if(growth===null)throw Error("No heap samples were taken");
-      if(growth>0.05)throw Error("Heap grew "+(growth*100).toFixed(1)+"% over the soak (budget 5%)");
+      if(growth>0.05)throw Error("Heap grew "+(growth*100).toFixed(1)+"% over the match (budget 5%)");
     }
     const end=await ended();
     if(observe&&process.env.STOCK_SCENARIO_REQUIRE_END==="1"){
