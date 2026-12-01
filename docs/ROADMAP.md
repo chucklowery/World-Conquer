@@ -504,6 +504,8 @@ and sees the same credits and structures; a 10-minute soak passes the M4 heap
 budget; a scripted run of each blocked browser shortcut leaves the page in
 place.
 
+Progress: 2026-12-01 · `ef697b5` (branch `claude/vibrant-archimedes-hjyfo8`) · [browser CI](https://github.com/chucklowery/World-Conquer/actions/runs/46601298953), [Linux](https://github.com/chucklowery/World-Conquer/actions/runs/46604026683) (at `3420070`, a formatting-only fix), [Windows](https://github.com/chucklowery/World-Conquer/actions/runs/46601323024), [MinGW](https://github.com/chucklowery/World-Conquer/actions/runs/46601326217) · headless Chromium (Playwright 1.56.1) · all 13 browser jobs green, including the new ones: `save-match` (save through the options menu, reload, load from the main menu: same slot, credits and structures, still a skirmish, the computer builds again; a page reporting another build refuses the save), `input-match` (33 shortcut keys, Ctrl+wheel and mouse back/forward prevented; the frame holds while the tab is hidden and the sidebar draws after; options, controls, video, audio, save, load, resign and quit dialogs within the 250 ms stall budget; the leave prompt keeps the page), `settings-match` (right-click orders, scroll speed, a key binding and the game size survive a reload and the engine reads them; the MCV deploys by right click) and `soak` (19 minutes on Long Valley; heap growth within 5%). Local soak with the same engine: 17.8 minutes of match, 0% heap growth (120,061,952 bytes throughout), longest stall 0 ms. The `Evidence:` line follows the first green run on `vanilla`.
+
 **Exit gate (player):** testers in the M5 or M7 playtest report no lost input
 and no accidental page navigation.
 
