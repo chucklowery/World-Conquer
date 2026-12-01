@@ -32,8 +32,9 @@ This guide is self-contained. You do not need earlier conversations.
    `UNIT_HARVESTER`, …) can stay.
 4. **Native builds must keep compiling.** Guard browser-only code with
    `#ifdef __EMSCRIPTEN__` and engine-behavior changes with a narrowly named
-   macro or runtime flag. Linux, macOS, Windows and MinGW workflows must keep
-   their *build* jobs green.
+   macro or runtime flag. Linux, Windows and MinGW workflows must keep
+   their *build* jobs green. macOS CI is paused (manual dispatch only), so
+   keep native code portable without relying on it.
 5. **Minimal, upstream-friendly engine edits.** Change engine C++ only when
    the platform or a data format needs it. Keep diffs small, commented and
    isolated.

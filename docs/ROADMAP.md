@@ -98,8 +98,10 @@ must be split into named sessions in `docs/milestones/` before it starts.
 
 ### Definition of done (every PR)
 
-- Native CI (Linux, macOS, Windows, MinGW) stays green; engine changes are
-  guarded by `__EMSCRIPTEN__` or a named macro.
+- Native CI (Linux, Windows, MinGW) stays green; engine changes are
+  guarded by `__EMSCRIPTEN__` or a named macro. macOS CI is paused
+  (2026-12-01, manual dispatch only; `macos.yml`) because hosted runners
+  were often unavailable.
 - No EA data, trademarks or franchise terms (`test-boot-pack.js` enforces
   this for strings).
 - Generated binaries are built in CI, never committed; `PROVENANCE.json`

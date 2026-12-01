@@ -107,9 +107,11 @@ No item is started. The table shows what the code already provides.
    46449308044 and 46438933002 were cancelled because no runner picked
    the jobs up ("not acquired by Runner… capacity constraints"). The matrix
    runs four `macos-15` arm64 jobs one at a time (`max-parallel: 1`), so it
-   queues for up to an hour. Options: run only the `release` leg on push
-   and the rest on a schedule, or accept the red and re-run. Either way, M9
-   branch protection must not require macOS until this is settled.
+   queues for up to an hour. **Decision (2026-12-01):** macOS CI is paused.
+   `macos.yml` now runs only on manual dispatch, so pull requests and
+   pushes no longer build or publish macOS. The last macOS zips (`444e277`)
+   stay in the `latest` release until they are deleted or a build replaces
+   them. M9 branch protection must not require macOS while it is paused.
 4. **Docs drift.** `docs/milestones/README.md` still says "M2c in progress",
    has no M3–M7 rows, and its prompt targets M2. The "Current state
    (2026-11-24)" section of `docs/ROADMAP.md` predates M4, M5 and HD.
@@ -340,9 +342,9 @@ the roadmap item.
 
 ## 6. Recommended order
 
-1. **Owner (about an hour):** close PRs #7, #55, #62, #64 and #65. Decide
-   on macOS CI (section 3.3). Approve or amend ADR-0007 (skirmish saves)
-   and the A/B choice in 5.1.
+1. **Owner (about an hour):** close PRs #7, #55, #62, #64 and #65. Approve
+   or amend ADR-0007 (skirmish saves) and the A/B choice in 5.1. (macOS CI
+   is decided: paused, section 3.3.)
 2. **Owner:** run the M5 playtest on the published site, plus the HD
    side-by-side sign-off. This unblocks M7, and the answers will reorder M7
    priorities.
