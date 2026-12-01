@@ -984,10 +984,15 @@ async function main(){
     // field or the pond's beach, so once the spawn was crowded the deploy
     // could not succeed (CI runs 46286630001, 46438932431, 46544308889).
     audit.deployAttempts=[];
+    // A deploy can finish late: the MCV turns to face south-west first, and
+    // a unit standing on the footprint delays it until it moves. PR #82's
+    // win-match (run 46663610040) deployed after the 12 s window, and the
+    // next try then found a construction yard where it looked for the MCV.
+    const deployedLate=async()=>deployedRe.test(await logText());
     async function tryDeploy(x,y,cx,cy,site){
       await clickGame(x,y,"Deploy MCV",orderButton);
       const ok=await page.waitForFunction(re=>new RegExp(re).test(document.getElementById("log").textContent),
-        deployedRe.source,{timeout:12000}).then(()=>true,()=>false);
+        deployedRe.source,{timeout:20000}).then(()=>true,()=>false);
       audit.deployAttempts.push({site,at:[x,y],cell:[cx,cy],deployed:ok});
       return ok;
     }
@@ -1020,7 +1025,14 @@ async function main(){
       const model=deploySites.loadMap(source);
       audit.deploySites=deploySites.deploySites(model,[spawnX,spawnY]);
       for(const site of audit.deploySites){
-        const [x,y,cx,cy]=await driveMcvTo(site);
+        if(await deployedLate()){deployed=true;audit.deployAttempts.push({late:true});break;}
+        let drove;
+        try{drove=await driveMcvTo(site);}
+        catch(error){
+          if(!await deployedLate())throw error;
+          deployed=true;audit.deployAttempts.push({late:true});break;
+        }
+        const [x,y,cx,cy]=drove;
         if(cx!==site[0]||cy!==site[1]){
           // Stopped short: deploy there only if that spot is statically clear.
           const blocks=deploySites.footprintBlocks(model,[cx,cy]);
@@ -1032,6 +1044,7 @@ async function main(){
         if((deployed=await tryDeploy(x,y,cx,cy,site)))break;
       }
     }
+    if(!deployed&&await deployedLate()){deployed=true;audit.deployAttempts.push({late:true});}
     if(!deployed)throw Error("The MCV could not be deployed: "+JSON.stringify({attempts:audit.deployAttempts,sites:audit.deploySites||[]}));
     await page.waitForTimeout(4000);
     await screenshot("deployed");
