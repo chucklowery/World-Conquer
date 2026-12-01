@@ -147,41 +147,26 @@ What is missing, and why:
   *before* `Load_Game` to load multiplayer saves. The browser needs the same
   thing, with the extra values written as well.
 
-Proposed **ADR-0007** (owner approval, because it is a gameplay-adjacent
-engine edit under ADR-0003):
+**Decided: [ADR-0007](../browser/DECISIONS.md#adr-0007-skirmish-saves-through-the-engines-own-save-and-load)**
+(accepted 2026-12-01). In short:
 
-1. Under `WC_BROWSER_UI`, show Load and Save in skirmish.
-2. Write a small, versioned skirmish block after the misc values, restore it
-   before the houses load, and reject saves without it.
-3. Have the shell write a sidecar `SAVEGAME.NNN.json` holding the pack SHA
-   from `site.json`, the engine commit and the map name. Loading a save from
-   a different pack or engine commit shows a clear message. The engine's
-   `SAVEGAME_VERSION` (`saveload.cpp:55`) is only a *sum* of class sizes and
-   rejects mismatches with `TXT_OBSOLETE_SAVEGAME`. Two layout changes can
-   cancel out, so the engine commit in the sidecar is the real check. Say
-   plainly on the page that saves may not survive updates before 1.0.
+1. `WC_SKIRMISH_SAVES` (browser build only) shows Load and Save in skirmish.
+2. The skirmish session goes into a versioned block inside the save,
+   directly after the version word. `Load_Game` reads it before
+   `Clear_Scenario`, so every later step sees the saved session. No sidecar
+   file.
+3. The page passes a save ID (engine hash plus data digest from
+   `site.json`). A save from another build is refused with the obsolete-save
+   message. No migration before 1.0.
+4. Storage stays IDBFS, with a sync straight after each save. The play view
+   gets export and import.
+5. Autosave and "Resume last match" come in a later session, in the same
+   format.
 
-Persistence: **keep IDBFS** rather than adding OPFS. The roadmap asks for
-OPFS with an IndexedDB fallback, but IDBFS is already mounted, works in all
-three tested browsers, and OPFS would mean WasmFS or a custom backend.
-Record that choice in the ADR. Two fixes are needed:
-
-- After a save completes, sync to IndexedDB immediately (log
-  `[browser-event] saved id=N`, then let the shell call `syncfs`). Today a
-  reload within 15 s loses the save.
-- Export and import: shell buttons that download or upload `/game/user/SAVEGAME.*`
-  with their sidecars.
-
-CI gate test (a new `STOCK_SCENARIO_SAVE=1` mode in `check-stock-scenario.js`):
-
-1. Start the strict skirmish and place two structures.
-2. Read the credits and structure list from `[browser-event]` lines.
-3. Open the options menu with real input and save to slot 1.
-4. Wait for the sync, then `page.reload()`.
-5. Load slot 1 from the menu.
-6. Assert the same credits and structures and the same `GameToPlay`. Run one
-   more minute and assert that the match still ends normally (the win and
-   loss checks use the skirmish state).
+The CI gate test (`STOCK_SCENARIO_SAVE=1`) is specified in the ADR,
+decision 8: save, reload the page, load, then assert the same credits and
+structures, skirmish mode, the AI still building, and refusal of a save
+from another build.
 
 ### 4.2 Modal-loop audit
 
@@ -243,7 +228,7 @@ second part and gives a frame-time figure the HD budget item can cite.
 
 | Session | Scope | Gate |
 | --- | --- | --- |
-| **M6a** | Fix `ai-match` row 2. ADR-0007. Skirmish save and load, sidecar, sync after save, export and import | Save, reload page, load test green on `vanilla` |
+| **M6a** | Fix `ai-match` row 2. Implement ADR-0007: skirmish save and load, the session block, the save ID, sync after save, export and import | ADR-0007 decision 8 test green on `vanilla` |
 | **M6b** | Input conflicts, `beforeunload`, tab pause, modal-loop audit test, nightly soak | Key-conflict test in all three browsers; soak within 5% |
 | **M6c** | Settings panel (HD toggle, scroll, volume, UI scale, key remap), order scheme option | Settings persist across reload; the right-click test passes |
 
@@ -342,9 +327,9 @@ the roadmap item.
 
 ## 6. Recommended order
 
-1. **Owner (about an hour):** close PRs #7, #55, #62, #64 and #65. Approve
-   or amend ADR-0007 (skirmish saves) and the A/B choice in 5.1. (macOS CI
-   is decided: paused, section 3.3.)
+1. **Owner (about an hour):** close PRs #7, #55, #62, #64 and #65. Choose
+   A or B in 5.1. (Decided: macOS CI paused, section 3.3; ADR-0007
+   accepted, section 4.1.)
 2. **Owner:** run the M5 playtest on the published site, plus the HD
    side-by-side sign-off. This unblocks M7, and the answers will reorder M7
    priorities.

@@ -286,3 +286,130 @@ intercepts (`DLL_Draw_Intercept`, conquer.cpp) were made for.
   roster must stay inside the M4 budget.
 - Sidebar chrome, dialogs and text stay 1x (pixel art, scaled); the build
   cameos are recorded in the sidebar window.
+
+## ADR-0007: Skirmish saves through the engine's own save and load
+**Status:** Accepted on 2026-12-01 (owner accepted the recommended options in
+the M6/M7 readiness review). Roadmap: M6 "Saves". ADR-0003 stands: the engine
+saves and restores the game; the page only stores and moves files.
+
+### Context
+Skirmish is the only mode the site offers, and the stock engine cannot save
+it:
+- **The menu.** `GameOptionsClass::Process` drops Load, Save and Restate
+  unless `GameToPlay == GAME_NORMAL` (`tiberiandawn/goptions.cpp:120`).
+- **The file.** `Save_Misc_Values` stores the scenario, difficulty, frame
+  and waypoints, but not the skirmish session: `GameToPlay`, `ScenPlayer`,
+  the `MPlayer*` values (player and AI house counts, colours, bases,
+  credits, crystal) or `Special.IsTGrowth`/`IsTSpread`. `Load_Game` fixes up
+  the skirmish houses from the *current* `MPlayerCount + MPlayerGhosts`
+  (`saveload.cpp:505`) and resets `ScenPlayer` from the player's house
+  (`saveload.cpp:925-945`). After a page reload those globals hold
+  main-menu values, so a loaded match would fix up the wrong houses, judge
+  win and loss as a campaign mission and could switch crystal regrowth.
+- **Precedents in this repository.** Red Alert writes a flag and a session
+  block into its saves (`redalert/saveload.cpp:276`,
+  `Save_MPlayer_Values`). The Remastered TD build reads its own block before
+  anything else (`saveload.cpp:339-348`, `DLLLoad`), and its `CNC_Save_Load`
+  sets `GameToPlay` before calling `Load_Game` (`dllinterface.cpp`).
+- **Storage.** `/game/user` is the engine's user path in the browser
+  (`common/paths_posix.cpp:218`). The page already mounts it on IDBFS and
+  syncs it every 15 s and when the tab is hidden (`shell.html:555-580`).
+- **Versioning.** `SAVEGAME_VERSION` (`saveload.cpp:55`) is a *sum* of class
+  sizes, so two layout changes can cancel out and pass the check.
+
+### Decision
+1. **Engine saves in skirmish.** `WC_SKIRMISH_SAVES` (set only for the
+   Emscripten target in `tiberiandawn/CMakeLists.txt`, beside
+   `WC_BROWSER_UI`) enables skirmish saves. Native builds keep the stock
+   behaviour and file format.
+2. **Menus.** Under the macro, the in-game options menu shows Load and Save
+   in `GAME_SKIRMISH`. Restate stays hidden and Delete stays Resign. The main
+   menu's existing Load (`init.cpp:1075`) loads campaign and skirmish saves
+   alike.
+3. **Session block inside the save.** Every save written by a build with
+   the macro carries a block directly after the version word. The save list
+   (`Get_Savefile_Info`, which reads only the header and version) is
+   unchanged. The block holds:
+   - a magic tag (`WCSV`), a block version and the block's byte length;
+   - the build identity (decision 4);
+   - `GameToPlay`, `ScenPlayer`, `Special.IsTGrowth`, `Special.IsTSpread`
+     and `Special.IsCaptureTheFlag`;
+   - the skirmish values: `MPlayerCount`, `MPlayerGhosts`, `MPlayerBases`,
+     `MPlayerCredits`, `MPlayerTiberium`, `MPlayerGoodies`,
+     `MPlayerColorIdx`, `MPlayerHouse`, `MPlayerLocalID`, `MPlayerID[]`,
+     `MPlayerHouses[]` and `MPlayerNames[]`.
+
+   `Load_Game` reads the version and the block **before** `Clear_Scenario`
+   and sets these globals first, so clearing the scenario, loading the map
+   and houses, and the post-load fixups all see the saved session. Under the
+   macro `SAVEGAME_VERSION` adds a constant, so a build without the macro
+   refuses these saves instead of misreading them, and the reverse.
+   The implementing session traces every read of `MPlayer*` and `Special`
+   in the game loop, the win and loss checks and the score screen, adds
+   any value missing from this list, and records the final list in its
+   session log.
+4. **Build identity; saves from another build are refused.** The page
+   passes `--save-id=<id>` to `main()`. The ID is the first 16 hex digits
+   of the SHA-256 of `vanillatd.wasm`, then the first 16 of a SHA-256 over
+   the sorted `data/` entries in `site.json` (path and SHA-256 of each). The
+   block stores it, and a save whose ID differs is refused with the
+   engine's obsolete-save message (`TXT_OBSOLETE_SAVEGAME`, given an
+   authored label in `tools/content/boot-pack.js`). A deploy that changes
+   neither the engine nor the data keeps saves loadable. There is no
+   migration before 1.0; the play view says so beside the save buttons.
+5. **Storage stays IDBFS.** The roadmap's OPFS is dropped: IDBFS is already
+   mounted and works in Chromium, Firefox and WebKit, and OPFS would need
+   WasmFS or a custom backend. After each save the engine logs
+   `[browser-event] saved slot=N` and the page calls `FS.syncfs(false)` at
+   once, so a reload straight after saving keeps the save. The 15 s and
+   tab-hide syncs stay.
+6. **Export and import.** The play view lists `/game/user/SAVEGAME.*`.
+   Export downloads a save unchanged. Import writes a chosen file into a
+   free slot in `/game/user` and syncs. The engine stays the only
+   validator: an imported save from another build is refused when it is
+   loaded.
+7. **Autosave and resume (a later session, same format).** The page asks
+   the engine to save into a reserved slot when the tab is hidden and every
+   few minutes, through an exported request handled at the next frame
+   boundary in the main loop (the `test_hooks.cpp` pattern; never from a
+   JavaScript callback, see `cooperative.h`). A "Resume last match" button
+   loads that slot. It is not part of the M6 gate.
+8. **CI gate.** A `STOCK_SCENARIO_SAVE=1` mode in `check-stock-scenario.js`:
+   1. Start the strict skirmish and place two structures.
+   2. Save to slot 1 through the options menu with real input.
+   3. Wait for the `saved` event and the sync, then reload the page.
+   4. Load slot 1 from the main menu.
+   5. Assert the same credits and structures, `GameToPlay` logged as
+      skirmish, and the computer placing at least one more structure after
+      the load.
+   6. Restart the page with a different `--save-id` and assert the save is
+      refused with the message, without a crash.
+
+   Native CI (Linux, Windows, MinGW) stays green.
+
+### Alternatives
+- **Campaign-only saves:** no engine change, but nothing to save until M7
+  delivers missions.
+- **Snapshot WebAssembly memory from JavaScript:** about 100 MB per save,
+  any engine update breaks it, the Asyncify stack makes it fragile, and it
+  bypasses the engine (ADR-0003).
+- **Sidecar file for the session:** the save and its sidecar can be
+  separated on export, and the engine would need new calls to report and
+  accept the values.
+- **Block at the end of the file (Red Alert's order):** it would be read
+  after the map and houses had loaded with the wrong globals.
+- **OPFS:** needs WasmFS or a custom backend, for no benefit at save-file
+  sizes.
+- **Keeping old saves loadable across updates:** needs a frozen save format
+  and versioned deploys; reconsider in M9 or after 1.0.
+
+### Consequences
+- Browser saves and native saves are different formats by design.
+- Before 1.0, every engine or data change makes earlier saves unloadable.
+- The computer player resumes its plan, because the stock code saves the
+  houses and the AI base whole (`Houses.Save`, `Base.Save`); the CI gate
+  checks that it keeps building.
+- Saving and loading run inside the engine's dialogs and count against the
+  250 ms stall budget, which the M6 modal-loop audit measures.
+- Multiplayer saves (M8) are out of scope. The block's version field
+  leaves room to add them.

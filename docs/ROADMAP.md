@@ -454,9 +454,12 @@ budget jobs pass, and the owner signs off a side-by-side capture.
 
 Track: Platform. It can run alongside M5 because it touches different files.
 
-- [ ] **Saves.** The engine's own save/load, persisted to OPFS (IndexedDB
-      fallback), with export and import of save files. Saves carry the pack
-      SHA so a mismatched pack gives a clear message, not a crash.
+- [ ] **Saves.** The engine's own save/load, enabled in skirmish
+      ([ADR-0007](browser/DECISIONS.md#adr-0007-skirmish-saves-through-the-engines-own-save-and-load)),
+      persisted to IndexedDB (IDBFS, already mounted on `/game/user`), with
+      export and import of save files. Saves carry the engine and data
+      identity, so a save from another build gives a clear message, not a
+      crash.
 - [ ] **Modal-loop audit** (moved from M1): every dialog, options screen and
       save/load path yields to the browser; no stall over 250 ms.
 - [ ] **Browser input conflicts.** No browser shortcut fires during play:
