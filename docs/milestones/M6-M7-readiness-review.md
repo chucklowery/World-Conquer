@@ -14,7 +14,7 @@ changes proposed here.
 | HD track | 7 of 9 items done. The budget is half met (first visit fine; frame time with full redraws not measured in three browsers). No play-view toggle. No owner side-by-side sign-off | Two small items left; fold the toggle into M6 |
 | **M6** | Not started | **Yes, now.** It is Platform work, parallel with M5, and touches different files. One engine finding below needs an ADR first |
 | S1 | Not started | Yes, any time; nothing blocks it |
-| **M7** | Planning only: the mobile roster plan (PR #77). Nothing implemented | **Not yet.** It waits on (a) the M5 player gate, which the roadmap requires, and (b) an owner decision on where balance numbers live (section 5.1) |
+| **M7** | Planning only: the mobile roster plan (PR #77). Nothing implemented | **Not yet.** It waits on the M5 player gate, which the roadmap requires. (Where balance numbers live is decided: ADR-0008, section 5.1.) |
 
 Five findings change the plan:
 
@@ -26,7 +26,8 @@ Five findings change the plan:
    the `[AI]`, `[IQ]` and difficulty sections (`tiberiandawn/rules.cpp:257-264`).
    Cost, strength, speed, weapons and prerequisites are compiled into
    `udata.cpp`, `idata.cpp`, `bdata.cpp`, `aadata.cpp` and `bbdata.cpp`.
-   M7's premise ("all tuning is data") is false for this engine (section 5.1).
+   M7's premise ("all tuning is data") is false for this engine (section 5.1;
+   decided by ADR-0008).
 3. **CI on `vanilla` is not reliably green.** The browser workflow failed in
    4 of the last 11 runs, all from flaky tests. macOS has "failed" three
    runs in a row because GitHub had no runner for it (section 3).
@@ -247,10 +248,14 @@ Options:
 | **A. Per-type INI overrides** (recommended): a guarded `Read_INI` for a short key list, RA-style: `Cost`, `Strength`, `Speed`, `Sight`, `Primary`, `Secondary`, `Prerequisite`, `TechLevel`, `Owner`, and weapon `Damage`, `ROF`, `Range`, applied after `One_Time()` beside `Browser_Apply_Roster()` | The balance harness tunes `RULES.INI` in the pack without rebuilding the engine. Upstream-friendly; native builds unaffected | One engine session. The parser must reject unknown keys loudly |
 | B. Edit the `*data.cpp` constants under a browser macro | No new code path | Every balance change rebuilds the engine. Diffs mix engine and design work |
 
-Either way, ADR-0008 should also allow **per-faction rosters**:
-`roster.cpp` today makes one allowlist ownable by both houses. M7 needs an
-allowlist keyed by house, with the M5 profile kept as the regression
-target, as `M7_MOBILE_ROSTER.md` step 0 already says.
+**Decided: option A,
+[ADR-0008](../browser/DECISIONS.md#adr-0008-balance-values-come-from-rulesini-per-type-overrides)**
+(accepted 2026-12-01). Per-faction rosters come with it: `roster.cpp`
+keeps the art-backed allowlist, and `Owner=` in `RULES.INI` decides which
+faction builds each type. The ADR also closes a trap found while writing
+it: the engine dumps a stock `RULES.INI` into `/game/user` when none
+exists, and the user path is searched first, so the browser build will
+read `RULES.INI` from the pack only.
 
 ### 5.2 Scope the gate to something finishable
 
@@ -318,7 +323,7 @@ the roadmap item.
 
 | Session | Scope | Gate |
 | --- | --- | --- |
-| **M7a** | ADR-0008 (type INI overrides, per-faction rosters). `RULES.INI` in the pack. Difficulty evidence. A one-page design note per faction | Native and browser CI green; EASY and HARD measurably differ |
+| **M7a** | Implement ADR-0008: the reader, the validator, the baseline `RULES.INI` in the pack, per-faction `Owner=`. Difficulty evidence. A one-page design note per faction | ADR-0008 decision 8 checks; native and browser CI green; EASY and HARD measurably differ |
 | **M7b** | Roster phase 1 for both factions: art and HD sheets, labels, HAND and AFLD, C17 delivery, AI production | No wireframe or HD-missing draws; each new unit produced by player and AI |
 | **M7c** | Balance harness (AI against AI, speed-up, matrix job) and a first data-only balance pass | One full harness report |
 | **M7d** | Maps 4 and 5 and generator features | `ai-match` green on all five |
@@ -327,9 +332,9 @@ the roadmap item.
 
 ## 6. Recommended order
 
-1. **Owner (about an hour):** close PRs #7, #55, #62, #64 and #65. Choose
-   A or B in 5.1. (Decided: macOS CI paused, section 3.3; ADR-0007
-   accepted, section 4.1.)
+1. **Owner (a few minutes):** close PRs #7, #55, #62, #64 and #65.
+   (Decided: macOS CI paused, section 3.3; ADR-0007 accepted, section 4.1;
+   ADR-0008 accepted, section 5.1.)
 2. **Owner:** run the M5 playtest on the published site, plus the HD
    side-by-side sign-off. This unblocks M7, and the answers will reorder M7
    priorities.
@@ -339,7 +344,7 @@ the roadmap item.
    Then **M6a**.
 4. **M6b, then M6c.** Optionally run **S1** (the multiplayer spike) beside
    them; it is independent and de-risks M8.
-5. **M7a** once the playtest is in and the 5.1 decision is made. Then
+5. **M7a** once the playtest is in. Then
    M7b–M7f in order, with a playtest after M7f for both the M6 and M7
    player gates.
 

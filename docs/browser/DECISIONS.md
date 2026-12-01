@@ -413,3 +413,131 @@ it:
   250 ms stall budget, which the M6 modal-loop audit measures.
 - Multiplayer saves (M8) are out of scope. The block's version field
   leaves room to add them.
+
+## ADR-0008: Balance values come from RULES.INI (per-type overrides)
+**Status:** Accepted on 2026-12-01 (owner chose option A in section 5.1 of
+`docs/milestones/M6-M7-readiness-review.md`). Roadmap: M7. ADR-0003 stands:
+the engine runs the rules; the data pack supplies the numbers.
+
+### Context
+- The M7 roadmap assumes "all tuning is data (INI and scenarios)". In this
+  engine it is not. `RulesClass::Process` reads only the `[AI]`, `[IQ]` and
+  difficulty sections (`[Easy]`, `[Normal]`, `[Difficult]`;
+  `tiberiandawn/rules.cpp:257-264`, `:470-472`). Cost, strength, speed,
+  armour, weapons, prerequisites and owners are compiled into `udata.cpp`,
+  `idata.cpp`, `bdata.cpp` and `aadata.cpp`. Weapons and warheads are
+  `const` arrays (`const.cpp:69`, `:103`; `externs.h:366-367`).
+- The M7 balance harness needs many small, fast changes. Editing C++ for
+  each one mixes design with engine work and needs an engine rebuild.
+- Red Alert, in this repository, reads per-type INI sections
+  (`Read_INI(CCINIClass&)` in `redalert/bdata.cpp`, `hdata.cpp` and
+  others), so the idea and most key names have a precedent.
+- In skirmish, each house's biases come from the house type it acts like
+  (`house.cpp:245`): `GoodGuy` for Aster players, `BadGuy` for Forge.
+- `roster.cpp` (ADR-0005) lets both houses build the whole roster; M7 needs
+  a roster per faction.
+- **Shadowing.** The browser pack ships no `RULES.INI`. When it is missing
+  the engine writes a stock copy (`init.cpp:643-649`), and writes with
+  relative names land in the user path (`common/cdfile.cpp:124`), which is
+  `/game/user` on IndexedDB. The user path is searched first
+  (`cdfile.cpp:148`). Once the pack ships a `RULES.INI`, a returning
+  player's stale copy would override it.
+
+### Decision
+1. **A guarded reader.** `WC_TYPE_RULES` (set only for the Emscripten
+   target in `tiberiandawn/CMakeLists.txt`, beside `WC_MINIMUM_ROSTER`)
+   compiles `browser/engine/type_rules.cpp`. It reads the `RuleINI` the
+   engine has already loaded (`init.cpp:472-475`) and applies the overrides
+   once, right after `Browser_Apply_Roster()` (`init.cpp:577`). Native
+   builds keep the compiled values and ignore these sections.
+2. **Sections and keys (version 1).** Values not given keep their compiled
+   values.
+   - **Units, infantry, aircraft and buildings**, by their engine INI names
+     (`[MTNK]`, `[E1]`, `[PROC]`...): `Cost`, `Strength`, `Armor` (none,
+     wood, aluminum, steel, concrete), `Sight` (cells), `Speed` (the
+     engine's 0-255 speed units), `Primary` and `Secondary` (a weapon
+     section name or `none`), `Prerequisite` (building names), `TechLevel`
+     and `Owner` (`GoodGuy`, `BadGuy`, or both).
+   - Vehicles and aircraft also take `ROT`. Buildings also take `Power`,
+     `Drain` and `Capacity`.
+   - **Weapons**, by their enum names (`[WEAPON_RIFLE]`...): `Damage`
+     (0-255), `ROF` (0-255 frames) and `Range` (cells, fractions allowed,
+     stored as leptons).
+   - **Warheads** (`[WARHEAD_SA]`...): `Spread`, and `Verses`, five
+     percentages in armour order, stored with 0x100 as 100%.
+   - **Faction biases**, `[GoodGuy]` and `[BadGuy]`: `FirePower`,
+     `Groundspeed`, `Airspeed`, `Armor`, `ROF`, `Cost` and `BuildTime`,
+     the same names the stock difficulty sections use. They multiply with
+     the difficulty biases, as `Assign_Handicap` already does.
+
+   Adding a key later is a C++ change plus an addendum to this ADR. The key
+   list here is the contract.
+3. **Per-faction rosters are data.** `roster.cpp` keeps deciding what can
+   be built at all: only types with final art, the safety net behind the
+   CI wireframe audit. `Owner=` in `RULES.INI`, applied after it, decides
+   which faction builds each type. `Can_Build` checks ownership
+   (`house.cpp:557`) against the producing building's `ActLike`
+   (`building.cpp:2469`, `bdata.cpp:4153`), which is the faction of whoever
+   built it, so this gives Aster and Forge separate rosters without new code
+   paths. A captured factory keeps its original faction's list, as in the
+   stock game.
+4. **Writable tables.** Under the macro, `Weapons[]` and `Warheads[]` are
+   defined without `const`: one macro spelling that means `const` in native
+   builds and nothing in the browser build. Writing to a `const` object is
+   undefined behaviour, and the optimiser may have folded its values. The
+   type objects are changed the way `roster.cpp` already changes them,
+   through `As_Reference`. After applying, the engine reads every changed
+   value back through the normal accessors, logs it
+   (`[browser-event] rules key=... value=...`), and logs
+   `[browser-event] rules applied=N`.
+5. **One source, read from the pack only.** The file lives in the
+   repository as `game/content/rules/RULES.INI` (original, CC0,
+   hand-edited). It is the single source for balance, difficulty and AI
+   values. The pack build validates it and copies it loose into `/game`,
+   like the scenario INI files, with a `PROVENANCE.json` entry. Under the
+   macro the engine opens `RULES.INI` from the data path only and never
+   writes the default copy, so a stale `/game/user/RULES.INI` can no longer
+   override it. The page deletes that stale copy once.
+   `RULES.INI` is part of the data digest in ADR-0007's save ID, so a
+   balance change correctly makes earlier saves unloadable. M8 compares the
+   same digest between players.
+6. **Strict checking, twice.**
+   - **At pack build:** a Node validator (`tools/content/rules.js`, tested
+     by `test-rules.js`) fails the build on an unknown section or key, a
+     value outside its C++ type's range, or an unknown weapon, building or
+     house name.
+   - **In the engine:** anything it cannot apply logs
+     `[browser-event] rules-error section=... key=...`, and every match
+     job fails on such a line, as it does on a wireframe draw.
+7. **Baseline.** The implementing session writes the first `RULES.INI` with
+   every version 1 key for the roster types at its compiled value, from a
+   one-off engine dump that is not shipped. The faction design notes and
+   balance passes then start from the real numbers.
+8. **CI.**
+   - The validator's unit tests.
+   - In the strict skirmish: `rules applied` logged, zero `rules-error`
+     lines, and every logged read-back value equal to the file.
+   - A fixture pack with one changed `Cost` and one changed `Owner`, which
+     the skirmish dialog's build list and the sidebar price must reflect.
+   - Native CI (Linux, Windows, MinGW) stays green.
+
+### Alternatives
+- **Option B, editing the `*data.cpp` constants under a browser macro:** no
+  new code path, but every balance change becomes an engine change and a
+  rebuild.
+- **Every field, Red Alert style:** too broad to validate and test; keys
+  are added on demand by addendum.
+- **Overrides in scenario INI files** (per-mission balance, Red Alert style):
+  not now. The same reader can serve them later for campaign missions.
+- **Unvalidated keys:** a typo would silently do nothing.
+
+### Consequences
+- Balance passes and the M7 harness change data only; locally a pack
+  rebuild is enough.
+- Browser and native builds can differ in balance, as they already differ
+  in roster.
+- A mistake in `RULES.INI` fails the pack build or the match jobs; it is
+  never silently ignored.
+- The AI follows the same numbers: its threat scoring (`techno.cpp:4764`,
+  `:4812`) and production choices read the same fields.
+- Weapons and warheads become writable globals in the browser build only.

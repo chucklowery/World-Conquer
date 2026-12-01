@@ -502,7 +502,10 @@ desync, **or** the report names each blocker and how M8 must change.
 ### M7: Game design and content depth (ongoing, after M5)
 
 Tracks: Design and Data. All tuning is data (INI and scenarios), so it
-iterates quickly.
+iterates quickly. The engine compiles unit, weapon and faction values in,
+so [ADR-0008](browser/DECISIONS.md#adr-0008-balance-values-come-from-rulesini-per-type-overrides)
+makes them overridable from `RULES.INI`, including which faction builds
+each type; session M7a implements it first.
 
 - [ ] **Faction identity.** A one-page design note per faction (strengths,
       weaknesses, signature units) in `docs/browser/R05_ORIGINAL_FACTIONS.md`;
