@@ -32,6 +32,8 @@ const server=http.createServer((req,res)=>{
 // Rendered colours of the generated grass tile (theater.js, TERRAIN):
 // 8-bit palette value -> 6-bit .PAL -> SDL presents 6-bit << 2.
 const {rgbPalette,TERRAIN}=require("../../tools/content/boot-colors.js");
+// Deploy sites from the map's own terrain (phase 8).
+const deploySites=require("./deploy-sites.js");
 const shown=i=>rgbPalette()[i].map(v=>(v>>2)<<2);
 const GRASS=[shown(TERRAIN.grass),shown(TERRAIN.grassEdge)];
 // Analyse the battlefield inside the canvas screenshot (in the page, so no
@@ -573,21 +575,32 @@ async function main(){
       return [Number(c[1]),Number(c[2]),Number(c[3]),Number(c[4])];
     }
     const deployedRe=new RegExp("\\[browser-event\\] deployed name=MCV into=FACT house="+playerHouse+"\\b");
-    // Starting units spawn around the MCV and can block the yard's footprint
-    // (Try_To_Deploy, unit.cpp). If a deploy does not happen, drive the MCV
-    // to fresh ground and try again.
-    // Moves head towards the map centre (the scenario map spans cells 1-62 of
-    // the classic 64-cell grid), away from edges and the spawn cluster.
-    const moves=[[0,0],[5,5],[-5,5],[5,-5],[-6,-3]];
+    // The first try is where the MCV starts, as a player would. The starting
+    // units spawn around it and often block the yard's footprint
+    // (Try_To_Deploy, unit.cpp); then the MCV drives to a site the engine
+    // will accept, chosen from the map's own terrain (deploy-sites.js).
+    // Until 2026-12 the retries were fixed moves towards the map centre. From
+    // Long Valley's edge start slots they all ended on the central crystal
+    // field or the pond's beach, so once the spawn was crowded the deploy
+    // could not succeed (CI runs 46286630001, 46438932431, 46544308889).
     audit.deployAttempts=[];
-    for(const [mx,my] of moves){
+    async function tryDeploy(x,y,cx,cy,site){
+      await clickGame(x,y,"Deploy MCV");
+      const ok=await page.waitForFunction(re=>new RegExp(re).test(document.getElementById("log").textContent),
+        deployedRe.source,{timeout:12000}).then(()=>true,()=>false);
+      audit.deployAttempts.push({site,at:[x,y],cell:[cx,cy],deployed:ok});
+      return ok;
+    }
+    // Deploying needs a stationary MCV (Try_To_Deploy: no NavCom), so after
+    // each move wait until it reports the same cell twice in a row. A site
+    // outside the view (clicks stay inside 10-470 x 24-390) is reached in
+    // hops: click towards it at the view's edge, then again from there.
+    async function driveMcvTo(site){
       let [x,y,cx,cy]=await centreOnMcv();
-      const sx=Math.sign(31-cx)||1,sy=Math.sign(31-cy)||1;
-      if(mx||my){
-        const tx=x+sx*Math.abs(mx)*24,ty=y+sy*Math.abs(my)*24+(mx<0?-24*sy:0);
-        await clickGame(Math.min(470,Math.max(10,tx)),Math.min(390,Math.max(24,ty)),"Move MCV");
-        // Deploying needs a stationary MCV (Try_To_Deploy: no NavCom), so
-        // wait until it reports the same cell twice in a row.
+      for(let hop=0;hop<3&&(cx!==site[0]||cy!==site[1]);hop++){
+        const tx=x+(site[0]-cx)*24,ty=y+(site[1]-cy)*24;
+        const inView=tx>=10&&tx<=470&&ty>=24&&ty<=390;
+        await clickGame(Math.min(470,Math.max(10,tx)),Math.min(390,Math.max(24,ty)),inView?"Move MCV":"Move MCV towards site");
         let last="";
         for(let t=0;t<12;t++){
           await page.waitForTimeout(2500);
@@ -595,14 +608,31 @@ async function main(){
           if(last===cx+","+cy)break;
           last=cx+","+cy;
         }
+        if(inView)break;
       }
-      await clickGame(x,y,"Deploy MCV");
-      const ok=await page.waitForFunction(re=>new RegExp(re).test(document.getElementById("log").textContent),
-        deployedRe.source,{timeout:12000}).then(()=>true,()=>false);
-      audit.deployAttempts.push({at:[x,y],cell:[cx,cy],deployed:ok});
-      if(ok)break;
+      return [x,y,cx,cy];
     }
-    if(!audit.deployAttempts.some(a=>a.deployed))throw Error("The MCV could not be deployed: "+JSON.stringify(audit.deployAttempts));
+    const [mcvX,mcvY,spawnX,spawnY]=await centreOnMcv();
+    let deployed=await tryDeploy(mcvX,mcvY,spawnX,spawnY,"spawn");
+    if(!deployed){
+      const source=deploySites.scenarioFile(audit.map);
+      if(!source)throw Error("No scenario source for map "+audit.map+", so no deploy sites can be chosen");
+      const model=deploySites.loadMap(source);
+      audit.deploySites=deploySites.deploySites(model,[spawnX,spawnY]);
+      for(const site of audit.deploySites){
+        const [x,y,cx,cy]=await driveMcvTo(site);
+        if(cx!==site[0]||cy!==site[1]){
+          // Stopped short: deploy there only if that spot is statically clear.
+          const blocks=deploySites.footprintBlocks(model,[cx,cy]);
+          if(blocks.length){
+            audit.deployAttempts.push({site,cell:[cx,cy],deployed:false,skipped:"stopped on "+blocks.join(" ")});
+            continue;
+          }
+        }
+        if((deployed=await tryDeploy(x,y,cx,cy,site)))break;
+      }
+    }
+    if(!deployed)throw Error("The MCV could not be deployed: "+JSON.stringify({attempts:audit.deployAttempts,sites:audit.deploySites||[]}));
     await page.waitForTimeout(4000);
     await screenshot("deployed");
     const sidebar=await sidebarStats(page,await canvas.screenshot());
