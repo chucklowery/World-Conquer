@@ -3377,7 +3377,9 @@ int DisplayClass::TacticalClass::Action(unsigned flags, KeyNumType& key)
                 flags &= ~RIGHTPRESS;
                 if (order) {
 #ifdef __EMSCRIPTEN__
-                    std::printf("[browser-event] right-click-order action=%d selected=%d\n", (int)action, CurrentObject.Count());
+                    std::printf("[browser-event] right-click-order action=%d selected=%d\n",
+                                (int)action,
+                                CurrentObject.Count());
                     std::fflush(stdout);
 #endif
                     Map.Mouse_Left_Release(cell, x, y, object, action);
