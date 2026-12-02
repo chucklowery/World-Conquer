@@ -1,6 +1,6 @@
 # M7 mobile roster and implementation plan
 
-The target roster contains **47 mobile types** across infantry, vehicles, and aircraft. Five have M5 art and browser coverage. The other **42** are planned, including **19** marked for normal purchase in V4 and **23** that enter through missions, scripts, modes, or delivery systems.
+The target roster contains **48 mobile types** across infantry, vehicles, and aircraft. Six have M5 art and browser coverage, including the Crystal Cart, a World-Conquer addition with no V4 source entry ([ADR-0010](DECISIONS.md#adr-0010-the-crystal-cart-a-refinery-shuttle-in-the-browser-build)). The other **42** are planned, including **19** marked for normal purchase in V4 and **23** that enter through missions, scripts, modes, or delivery systems.
 
 The attached *CnC Gold Roster Data V4* provides the source IDs, purchase classifications, and technology reference. It describes the classic Tiberian Dawn source-constructor profile. Verify current engine behavior before adopting balance values or gates. The display names below identify source types and existing World-Conquer aliases. New visuals, audio, and scenario fixtures use original World-Conquer content.
 
@@ -50,6 +50,7 @@ The attached *CnC Gold Roster Data V4* provides the source IDs, purchase classif
 | `MSAM` | Mobile rocket launcher (MLRS) | Purchase | [WF-0287](../../game/content/wireframes/previews/WF-0287.svg) | 4 |
 | `APC` | Armored personnel carrier | Purchase | [WF-0274](../../game/content/wireframes/previews/WF-0274.svg) | 2 |
 | `HARV` | Harvester | Purchase | [WF-0280](../../game/content/wireframes/previews/WF-0280.svg) | M5 |
+| `TCAR` | Crystal Cart | Free with each refinery; purchase at the Vehicle Factory (World-Conquer, ADR-0010) | None (original art in `tools/content/art/models.js`) | M5 |
 | `MCV` | Mobile Base | Purchase in V4, starting unit in M5 | [WF-0285](../../game/content/wireframes/previews/WF-0285.svg) | M5 |
 | `MHQ` | Mobile headquarters | Mode objective | [WF-0286](../../game/content/wireframes/previews/WF-0286.svg) | 5 |
 | `VICE` | Visceroid | Scenario spawn | [WF-0295](../../game/content/wireframes/previews/WF-0295.svg) | 5 |

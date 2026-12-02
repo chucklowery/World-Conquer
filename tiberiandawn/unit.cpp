@@ -700,13 +700,16 @@ RadioMessageType UnitClass::Receive_Message(RadioClass* from, RadioMessageType m
     **	activity with this object. Basically, ... run away! Run away!
     */
     case RADIO_RUN_AWAY:
-        if (*this == UNIT_TIBERIUM_CART && In_Radio_Contact() && from == Contact_With_Whom()
+#ifdef WC_CRYSTAL_CART
+        // ADR-0010: an unloaded cart goes back to shuttle duty.
+        if (Is_Crystal_Cart(Class->Type) && In_Radio_Contact() && from == Contact_With_Whom()
             && (Mission == MISSION_ENTER || Mission == MISSION_SLEEP)) {
             const RadioMessageType response = DriveClass::Receive_Message(from, message, param);
             ArchiveTarget = TARGET_NONE;
             Assign_Mission(MISSION_HARVEST);
             return response;
         }
+#endif
         if (Class->IsToHarvest && In_Radio_Contact() && Mission == MISSION_ENTER) {
             TechnoClass* contact = Contact_With_Whom();
             if (contact->What_Am_I() == RTTI_BUILDING && *((BuildingClass*)contact) == STRUCT_REFINERY) {
@@ -1290,7 +1293,9 @@ void UnitClass::Enter_Idle_Mode(bool initial)
         Transmit_Message(RADIO_OVER_OUT);
     }
 
-    if (*this == UNIT_TIBERIUM_CART && !In_Radio_Contact()) {
+#ifdef WC_CRYSTAL_CART
+    // ADR-0010: an idle cart resumes shuttle duty.
+    if (Is_Crystal_Cart(Class->Type) && !In_Radio_Contact()) {
         if (Mission != MISSION_HARVEST) {
             Assign_Target(TARGET_NONE);
             Assign_Destination(TARGET_NONE);
@@ -1298,6 +1303,7 @@ void UnitClass::Enter_Idle_Mode(bool initial)
         }
         return;
     }
+#endif
 
     if (Class->Primary == WEAPON_NONE) {
         if (Class->IsToHarvest) {
@@ -1835,7 +1841,7 @@ void UnitClass::Per_Cell_Process(bool center)
         } else {
             TechnoClass* contact = Contact_With_Whom();
             if (Transmit_Message(RADIO_UNLOADED) == RADIO_RUN_AWAY) {
-                if ((*this == UNIT_HARVESTER || *this == UNIT_TIBERIUM_CART) && contact
+                if ((*this == UNIT_HARVESTER || Is_Crystal_Cart(Class->Type)) && contact
                     && contact->What_Am_I() == RTTI_BUILDING
                     && *static_cast<BuildingClass*>(contact) != STRUCT_REPAIR) {
                     Assign_Mission(MISSION_HARVEST);
@@ -1843,7 +1849,7 @@ void UnitClass::Per_Cell_Process(bool center)
                     Scatter(0, true);
                 }
             } else {
-                if (*this == UNIT_TIBERIUM_CART && contact && contact->What_Am_I() == RTTI_BUILDING
+                if (Is_Crystal_Cart(Class->Type) && contact && contact->What_Am_I() == RTTI_BUILDING
                     && *static_cast<BuildingClass*>(contact) == STRUCT_REFINERY && !Target_Legal(NavCom)) {
                     Scatter(0, true);
                 } else if (*this == UNIT_HARVESTER) {
@@ -2167,7 +2173,7 @@ void UnitClass::Draw_It(int x, int y, WindowNumberType window)
                     32 + (((UnitClass::BodyShape[facing] + 2) / 4) * 4) + _hstage[Fetch_Stage() % sizeof(_hstage)];
             } else {
                 shapenum = UnitClass::BodyShape[facing];
-                if (*this == UNIT_TIBERIUM_CART && Tiberium) {
+                if (Is_Crystal_Cart(Class->Type) && Tiberium) {
                     shapenum += Tiberium >= UnitTypeClass::STEP_COUNT / 2 ? 64 : 32;
                 }
                 if (Class->IsAnimating) {
@@ -2331,7 +2337,9 @@ void UnitClass::Draw_It(int x, int y, WindowNumberType window)
                       Flagged);
     }
 
-    if (!is_hidden && *this == UNIT_TIBERIUM_CART && Mission == MISSION_HARVEST) {
+#ifdef WC_CRYSTAL_CART
+    // ADR-0010: draw the transfer hose while a cart unloads a harvester.
+    if (!is_hidden && Is_Crystal_Cart(Class->Type) && Mission == MISSION_HARVEST) {
         UnitClass* harvester = Cart_Harvester();
         int hx, hy;
         if (harvester && harvester->Visual_Character() != VISUAL_HIDDEN && Cart_Is_Alongside(*harvester)
@@ -2356,6 +2364,7 @@ void UnitClass::Draw_It(int x, int y, WindowNumberType window)
             }
         }
     }
+#endif
 
     TarComClass::Draw_It(x, y, window);
 }
@@ -2738,8 +2747,9 @@ int UnitClass::Mission_Unload(void)
     return (TICKS_PER_SECOND);
 }
 
-// ArchiveTarget is the rendezvous unit for carts. Clearing it before docking
-// leaves the normal refinery radio protocol free to use the field.
+#ifdef WC_CRYSTAL_CART
+// ADR-0010. ArchiveTarget is the rendezvous unit for carts. Clearing it before
+// docking leaves the normal refinery radio protocol free to use the field.
 UnitClass* UnitClass::Cart_Harvester() const
 {
     UnitClass* harvester = As_Unit(ArchiveTarget);
@@ -2790,7 +2800,7 @@ bool UnitClass::Cart_Collect_Tiberium()
             bool reserved = false;
             for (int j = 0; j < Units.Count(); ++j) {
                 UnitClass* cart = Units.Ptr(j);
-                if (cart != this && *cart == UNIT_TIBERIUM_CART && cart->Mission == MISSION_HARVEST
+                if (cart != this && Is_Crystal_Cart(cart->Class->Type) && cart->Mission == MISSION_HARVEST
                     && cart->Cart_Harvester() == candidate) {
                     reserved = true;
                     break;
@@ -2856,6 +2866,7 @@ bool UnitClass::Cart_Collect_Tiberium()
     }
     return true;
 }
+#endif // WC_CRYSTAL_CART
 
 /***********************************************************************************************
  * UnitClass::Mission_Harvest -- Handles the harvesting process used by harvesters.            *
@@ -2890,7 +2901,9 @@ int UnitClass::Mission_Harvest(void)
     **	A non-harvesting type unit will just sit still if it is given the harvest mission. This
     **	allows combat units to act "brain dead".
     */
-    if (*this == UNIT_TIBERIUM_CART && Status == LOOKING) {
+#ifdef WC_CRYSTAL_CART
+    // ADR-0010: a cart looks for a harvester to unload; when full it goes home.
+    if (Is_Crystal_Cart(Class->Type) && Status == LOOKING) {
         const bool had_rendezvous = As_Unit(ArchiveTarget) != nullptr;
         if (!Cart_Collect_Tiberium()) {
             ArchiveTarget = TARGET_NONE;
@@ -2900,7 +2913,8 @@ int UnitClass::Mission_Harvest(void)
         }
         return 3;
     }
-    if (!Class->IsToHarvest && *this != UNIT_TIBERIUM_CART)
+#endif
+    if (!Class->IsToHarvest && !Is_Crystal_Cart(Class->Type))
         return (TICKS_PER_SECOND * 30);
 
     switch (Status) {
@@ -4458,7 +4472,7 @@ int UnitClass::Pip_Count(void) const
     if (Class->IsTransporter) {
         return (How_Many());
     }
-    if (Class->IsToHarvest || *this == UNIT_TIBERIUM_CART) {
+    if (Class->IsToHarvest || Is_Crystal_Cart(Class->Type)) {
         return (Fixed_To_Cardinal(UnitTypeClass::FULL_LOAD_CREDITS / 100, Tiberium_Load()));
     }
     return (0);

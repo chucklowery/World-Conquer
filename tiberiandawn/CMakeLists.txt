@@ -251,6 +251,9 @@ if(BUILD_VANILLATD)
         target_compile_definitions(VanillaTD PRIVATE WC_BROWSER_UI)
         # M5: skirmish limited to the roster that has final art (roster.cpp).
         target_compile_definitions(VanillaTD PRIVATE WC_MINIMUM_ROSTER)
+        # The Crystal Cart, World-Conquer's refinery shuttle (ADR-0010).
+        # Native builds keep the stock unit table and save format.
+        target_compile_definitions(VanillaTD PRIVATE WC_CRYSTAL_CART)
         # M6: saves in skirmish, with the session block and build identity
         # (save_session.cpp; ADR-0007).
         target_compile_definitions(VanillaTD PRIVATE WC_SKIRMISH_SAVES)

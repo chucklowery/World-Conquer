@@ -66,6 +66,12 @@ const LABELS={
   // Original display names instead of franchise-specific ones.
   TXT_RAMBO:"Commando",
   TXT_ORCA:"Gunship",
+  // Aircraft (aadata.cpp). TXT_C17 must be listed: it also matches the
+  // numbered civilian family below and would otherwise read "Civilian".
+  TXT_A10:"Strike Jet",
+  TXT_C17:"Cargo Plane",
+  TXT_HELI:"Attack Copter",
+  TXT_TRANS:"Transport Copter",
   TXT_COMMAND:"Comms Center",
   TXT_OBELISK:"Beam Tower",
   TXT_HAND:"Training Hall",

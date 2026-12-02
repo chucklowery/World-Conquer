@@ -233,7 +233,7 @@ RadioMessageType BuildingClass::Receive_Message(RadioClass* from, RadioMessageTy
         case STRUCT_REFINERY:
             if (from->What_Am_I() == RTTI_UNIT
                 && (*static_cast<UnitClass*>(from) == UNIT_HARVESTER
-                    || *static_cast<UnitClass*>(from) == UNIT_TIBERIUM_CART)
+                    || Is_Crystal_Cart(static_cast<UnitClass*>(from)->Class->Type))
                 && (ScenarioInit || !Is_Something_Attached())) {
 
                 return ((Contact_With_Whom() != from) ? RADIO_ROGER : RADIO_NEGATIVE);
@@ -2935,15 +2935,22 @@ void BuildingClass::Grand_Opening(bool captured)
     House->IsRecalcNeeded = true;
 
     /*
-    ** A new refinery supplies a harvester and, when the data pack has cart art,
-    ** a Crystal Cart. Place the harvester first so it gets the refinery exit.
+    ** A new refinery supplies a harvester and, where WC_CRYSTAL_CART is set and
+    ** the data pack has cart art, a Crystal Cart (ADR-0010). Place the
+    ** harvester first so it gets the refinery exit.
     */
     if (*this == STRUCT_REFINERY && !ScenarioInit && !captured && !Debug_Map
         && (!House->IsHuman || PurchasePrice == 0 || PurchasePrice > Class->Raw_Cost())) {
+        static const UnitType deliveries[] = {
+            UNIT_HARVESTER,
+#ifdef WC_CRYSTAL_CART
+            UNIT_TIBERIUM_CART,
+#endif
+        };
         const CELL exit = Coord_Cell(Adjacent_Cell(Center_Coord(), DIR_SW));
-        for (UnitType type : {UNIT_HARVESTER, UNIT_TIBERIUM_CART}) {
+        for (UnitType type : deliveries) {
             const UnitTypeClass& unit_type = UnitTypeClass::As_Reference(type);
-            if (type == UNIT_TIBERIUM_CART && !unit_type.Get_Image_Data()) {
+            if (Is_Crystal_Cart(type) && !unit_type.Get_Image_Data()) {
                 continue;
             }
 

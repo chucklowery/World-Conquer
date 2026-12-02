@@ -152,12 +152,16 @@ async function visit(context, proxy, browserName, label) {
   await page.waitForFunction(() => document.getElementById("log").textContent.includes("[browser-game] menu.enter"),
     null, {timeout: 240000});
   const menu = Date.now() - t0;
+  // Reported, not budgeted: the engine's WebAssembly memory at the menu, which
+  // grows with the unpacked data (M7 roster expansion; next-steps 2.6).
+  const heap = await page.evaluate(() =>
+    (window.Module && window.Module.HEAPU8 && window.Module.HEAPU8.length) || null).catch(() => null);
   // Let in-flight transfers finish so their sizes are counted.
   await page.waitForLoadState("networkidle", {timeout: 30000}).catch(() => {});
   await page.waitForTimeout(500);
   await page.screenshot({path: path.join(outDir, "site-budget-" + browserName + "-" + label + ".png")});
   await page.close();
-  return {label, timeToRuntimeReadyMs: ready, timeToMenuMs: menu, receivedBytes: proxy.stats.bytes,
+  return {label, timeToRuntimeReadyMs: ready, timeToMenuMs: menu, engineHeapBytes: heap, receivedBytes: proxy.stats.bytes,
     requests: proxy.stats.requests, notModified: proxy.stats.notModified,
     dataRequests: proxy.stats.dataRequests, dataBytes: proxy.stats.dataBytes, pageErrors: errors};
 }
@@ -245,7 +249,8 @@ async function main() {
       r.repeatVisit.dataRequests + " for data/, " + r.repeatVisit.notModified + " not modified). " +
       "Engine ready after " + sec(r.firstVisit.timeToRuntimeReadyMs) + " / " + sec(r.repeatVisit.timeToRuntimeReadyMs) +
       " (first / repeat); Play to menu " + sec(r.firstVisit.timeToMenuMs - r.firstVisit.timeToRuntimeReadyMs) + " / " +
-      sec(r.repeatVisit.timeToMenuMs - r.repeatVisit.timeToRuntimeReadyMs) + "."),
+      sec(r.repeatVisit.timeToMenuMs - r.repeatVisit.timeToRuntimeReadyMs) + ". Engine memory at the menu " +
+      (r.firstVisit.engineHeapBytes ? mb(r.firstVisit.engineHeapBytes) : "not reported") + "."),
     "",
     "Site files: " + report.totals.files + ", " + mb(report.totals.rawBytes) + " raw, " + mb(report.totals.sentBytes) +
       " as served. Served bytes by encoding: " +

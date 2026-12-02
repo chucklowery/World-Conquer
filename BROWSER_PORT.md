@@ -1,6 +1,6 @@
 # Browser Port: World-Conquer on the VanillaTD engine (Vanilla Conquer)
 
-> STATUS (2026-11-24): The stock VanillaTD engine plays full skirmishes against its computer player in the browser on a 100% original, CI-built data pack, and the play site is published to GitHub Pages from `vanilla`. The authoritative plan is [docs/ROADMAP.md](docs/ROADMAP.md) (ADR-0003: the engine is the RTS, content is an original data pack; ADR-0004: player-facing gates).
+> STATUS (2026-12-02): The stock VanillaTD engine plays full skirmishes against its computer player in Chromium, Firefox and WebKit on a 100% original, CI-built data pack with final M5 art, HD sprites and sound, and the play site is published to GitHub Pages from `vanilla`. Skirmish saves, browser-safe input, tab pause and a settings panel landed in M6. Next: the first outside playtest and M7 (game design and content depth). The authoritative plan is [docs/ROADMAP.md](docs/ROADMAP.md) (ADR-0003: the engine is the RTS, content is an original data pack; ADR-0004: player-facing gates); the current order of work is [docs/milestones/M6-M7-next-steps.md](docs/milestones/M6-M7-next-steps.md).
 
 This project adapts the existing Vanilla Conquer C++ engine for desktop web browsers using Emscripten, SDL2, and a browser-compatible lifecycle. Preserve game behavior and keep native builds working.
 
