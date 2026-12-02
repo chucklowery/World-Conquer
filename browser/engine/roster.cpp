@@ -1,7 +1,8 @@
 // The M5 skirmish roster (roadmap M5; ADR-0005).
 //
 // M5 ships final art for a minimum roster only: six structures (construction
-// yard, power plant, refinery, barracks, vehicle factory, guard tower) and
+// yard, power plant, refinery, barracks, vehicle factory, guard tower; since
+// 2026-12-02 also the comms centre, sandbag wall and concrete wall) and
 // four units (harvester, rifle infantry, light vehicle, medium tank), plus the
 // mobile base vehicle every match starts with, and the Crystal Cart where
 // WC_CRYSTAL_CART is set (ADR-0010). Every other object type would
@@ -31,7 +32,16 @@
 
 namespace
 {
-    const StructType RosterBuildings[] = {STRUCT_POWER, STRUCT_REFINERY, STRUCT_BARRACKS, STRUCT_WEAP, STRUCT_GTOWER};
+    // The comms centre (radar) and both walls joined after the owner's playtest
+    // (2026-12-02), each with final art.
+    const StructType RosterBuildings[] = {STRUCT_POWER,
+                                          STRUCT_REFINERY,
+                                          STRUCT_BARRACKS,
+                                          STRUCT_WEAP,
+                                          STRUCT_GTOWER,
+                                          STRUCT_RADAR,
+                                          STRUCT_SANDBAG_WALL,
+                                          STRUCT_BRICK_WALL};
     const UnitType RosterUnits[] = {UNIT_HARVESTER,
 #ifdef WC_CRYSTAL_CART
                                     UNIT_TIBERIUM_CART,

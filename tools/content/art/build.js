@@ -344,12 +344,23 @@ function rosterFrames(scale=1){
   out["WEAP2.SHP"]=door;
   // Guard tower: 0 normal, 1 damaged.
   out["GTWR.SHP"]=structureFrames(24,24,()=>m.guardTower(),1,scale);
+  // Comms centre (HQ): idle 0-15, the dish sweeping a full turn and the
+  // aerial light blinking (bdata.cpp:3800); damaged 16-31 (building.cpp:
+  // 618-627 adds the last animation frame + 1).
+  out["HQ.SHP"]=structureFrames(48,48,i=>m.commsCenter({sweep:i/16,blink:Math.floor(i/2)}),16,scale);
+  // Walls are overlays (cell.cpp:1079): frame = connections N1 E2 S4 W8,
+  // plus 16 per damage stage (Wall_Update, cell.cpp:1466-1501). Sandbags
+  // have one stage (0-15); concrete has three (0-47).
+  const C=24*scale,wallFrame=parts=>frame(C,C,render(parts,{width:C,height:C,origin:[C/2,C/2],scale}));
+  out["SBAG.SHP"]=Array.from({length:16},(_,mask)=>wallFrame(m.sandbagWall(mask)));
+  out["BRIK.SHP"]=Array.from({length:48},(_,i)=>wallFrame(m.concreteWall(i%16,Math.floor(i/16))));
   // Build-up animations: any length (bdata.cpp:3839-3849).
   out["FACTMAKE.SHP"]=buildup(72,48,m.constructionYard(),16,scale);
   out["NUKEMAKE.SHP"]=buildup(48,48,m.powerPlant(),16,scale);
   out["PROCMAKE.SHP"]=buildup(72,72,m.refinery(),16,scale);
   out["PYLEMAKE.SHP"]=buildup(48,48,m.barracks(),16,scale);
   out["WEAPMAKE.SHP"]=buildup(72,72,m.factory({open:0}),16,scale);
+  out["HQMAKE.SHP"]=buildup(48,48,m.commsCenter(),16,scale);
   const towerSize=24*scale;
   const towerOptions={width:towerSize,height:towerSize,origin:[towerSize/2,towerSize/2],scale};
   out["GTWRMAKE.SHP"]=Array.from({length:m.GUARD_TOWER_BUILD_FRAMES},(_,stage)=>
@@ -370,6 +381,10 @@ function cameoFrames(scale=1){
     PYLE:b(m.barracks({wave:2}),"BARRACKS",-20),
     WEAP:b(m.factory({open:1}),"VEHICLE FACTORY",-30),
     GTWR:cameo(m.guardTower(),"GUARD TOWER",{scale,structure:true,power:-10,k:20}),
+    // Comms centre: 0 power, 40 drain (bdata.cpp). Walls draw no power.
+    HQ:b(m.commsCenter({sweep:0.08}),"COMMS CENTER",-40),
+    SBAG:cameo(m.sandbagWall(2|4|8),"SANDBAG WALL",{scale,structure:true}),
+    BRIK:cameo(m.concreteWall(2|4|8),"CONCRETE WALL",{scale,structure:true}),
     FACT:b(m.constructionYard(),"CONST YARD",15),
     // Turned toward the viewer, so the header and the cab glass are in front.
     HARV:cameo(m.harvester(0),"HARVESTER",{scale,k:20}),

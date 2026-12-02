@@ -739,6 +739,170 @@ function rifleman(p={}){
   return parts;
 }
 
-module.exports={M,box,cyl,sphere,slope,flame,vault,moved,tankBody,tankTurret,jeepBody,jeepTurret,harvester,tiberiumCart,mcv,
+// A box turned by angle (radians) about a vertical axis through [cx,cy]: a
+// convex polyhedron, for parts that rotate within one model (the comms
+// centre's antenna). Plane n.p = d turns to (Rn).p' = d - n.c + (Rn).c.
+function turnedBox(min,max,mat,angle,[cx,cy]=[0,0],extra={}){
+  const c=Math.cos(angle),s=Math.sin(angle);
+  const turn=([x,y,z])=>[cx+(x-cx)*c-(y-cy)*s,cy+(x-cx)*s+(y-cy)*c,z];
+  const planes=[[[-1,0,0],-min[0]],[[1,0,0],max[0]],[[0,-1,0],-min[1]],[[0,1,0],max[1]],
+    [[0,0,-1],-min[2]],[[0,0,1],max[2]]].map(([n,d])=>{
+    const r=[n[0]*c-n[1]*s,n[0]*s+n[1]*c,n[2]];
+    return {n:r,d:d-(n[0]*cx+n[1]*cy)+(r[0]*cx+r[1]*cy)};
+  });
+  const corners=[0,1,2,3,4,5,6,7].map(i=>turn([i&1?max[0]:min[0],i&2?max[1]:min[1],i&4?max[2]:min[2]]));
+  const lo=[0,1,2].map(k=>Math.min(...corners.map(v=>v[k]))),hi=[0,1,2].map(k=>Math.max(...corners.map(v=>v[k])));
+  return {shape:"poly",mat,bounds:[lo,hi],planes,...extra};
+}
+
+// A flat polygonal disk (a prism of `sides` faces) centred at c, facing
+// along `normal`, for dish antennas at any angle.
+function disk(c,normal,r,thick,mat,sides=12,extra={}){
+  const len=Math.hypot(...normal),n=normal.map(v=>v/len);
+  const ref=Math.abs(n[2])<0.9?[0,0,1]:[1,0,0];
+  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  const nrm=v=>{const l=Math.hypot(...v);return v.map(x=>x/l);};
+  const u=nrm(cross(n,ref)),v=cross(n,u),dotc=w=>w[0]*c[0]+w[1]*c[1]+w[2]*c[2];
+  const planes=[{n,d:dotc(n)+thick/2},{n:n.map(x=>-x),d:-dotc(n)+thick/2}];
+  const verts=[];
+  for(let k=0;k<sides;k++){
+    const t=k/sides*Math.PI*2,w=[0,1,2].map(i=>u[i]*Math.cos(t)+v[i]*Math.sin(t));
+    planes.push({n:w,d:dotc(w)+r*Math.cos(Math.PI/sides)});
+    for(const s of [-1,1])verts.push([0,1,2].map(i=>c[i]+w[i]*r+n[i]*s*thick/2));
+  }
+  const lo=[0,1,2].map(i=>Math.min(...verts.map(p=>p[i]))),hi=[0,1,2].map(i=>Math.max(...verts.map(p=>p[i])));
+  return {shape:"poly",mat,bounds:[lo,hi],planes,...extra};
+}
+
+// ----- comms centre and walls (owner playtest, 2026-12-02) -----
+// Comms centre (HQ, 2x2; the building that switches the radar on): a low
+// operations block across the south half, and a radar tower on the north
+// side whose antenna turns a full circle over the idle loop (bdata.cpp:3800,
+// 16 frames). sweep = 0..1 is the antenna's turn; blink lights the aerial.
+function commsCenter({sweep=0,blink=0}={}){
+  const tx=6,ty=-5,a=sweep*Math.PI*2;
+  // The dish faces outward along the sweep, tilted up towards the sky.
+  const face=[Math.sin(a),-Math.cos(a),0.7];
+  const fl=Math.hypot(...face),f=face.map(v=>v/fl);
+  const hub=[tx,ty,12.6];
+  const dishC=[0,1,2].map(k=>hub[k]+f[k]*1.2);
+  return [
+    pad(48,48),
+    // Operations block across the south half, house colour along its front
+    // and a raised control room with a window band.
+    box([-21,2,1],[21,20,8],M.concrete),
+    box([-21,17.6,1],[21,20,8],M.house),
+    box([-19,4,8],[-2,15,12],M.concrete),
+    box([-19.4,3.6,12],[-1.6,15.4,12.8],M.steelDk),
+    box([-19.4,13.4,12],[-1.6,15.4,12.8],M.house),
+    box([-19,14.6,8.8],[-2,15,11.2],M.glass),
+    // Rooftop plant on the east wing.
+    box([3,8,8],[9,13,10],M.steel),box([12,8,8],[18,13,10],M.steel),
+    // Radar tower: a concrete plinth, a steel mast and a dish on a yoke that
+    // sweeps a full circle over the idle loop.
+    box([tx-6,ty-5,1],[tx+6,ty+6,6],M.concDk),
+    cyl([tx,ty,0],2.1,6,11.6,M.steel),
+    cyl([tx,ty,0],2.9,11.6,12.2,M.steelDk),
+    disk(dishC,f,6.4,0.9,M.steel),
+    disk([0,1,2].map(k=>dishC[k]+f[k]*0.55),f,5.0,0.3,M.concrete),
+    cyl(hub,0.9,12.2,13.6,M.steelDk),
+    sphere([0,1,2].map(k=>dishC[k]+f[k]*3.6),0.9,M.house),
+    // Whip aerial with a warning light on the west side.
+    cyl([-14,-9,0],0.6,1,14.5,M.steelDk),
+    sphere([-14,-9,14.9],1.1+0.3*(blink%2),blink%2?M.light:M.lightOff),
+    ...D([
+      ...ladder(tx,ty+6,1,6),
+      ...vent(6,7,8),...vent(13,7,8),...vent(18,12,8),
+      ...windows(-20,20,20,3,5.5,9),
+      box([-21,2,7.4],[21,2.6,8],M.steelDk),
+      // Feed struts from the rim to the receiver.
+      ...[0,1,2].map(k=>{const t=k/3*Math.PI*2;return sphere([0,1,2].map(i=>dishC[i]+f[i]*1.8),0.35,M.steelDk);}),
+      // Cable run from the tower to the control room.
+      box([-2,ty+4,5.2],[tx-6,ty+5,6],M.steelDk),
+    ]),
+  ];
+}
+
+// Walls are map overlays drawn centred on their 24x24 cell (cell.cpp:1079).
+// Frame = connections N=1, E=2, S=4, W=8 (Wall_Update, cell.cpp:1466) plus
+// 16 per damage stage. The oblique view lifts a wall's top K*h above its
+// footprint, so: the east-west run sits south of the cell centre to keep a
+// lone post inside the frame; north arms end at the cell edge (the
+// neighbour draws what the frame clips); south arms run K*h past the edge so
+// their top face, not their end face, meets the next cell. K is render.js's.
+const WALL_K=0.75,WALL_Y=2;
+function wallRuns(mask,t,h,part){
+  const half=t/2,out=[...part(-half,WALL_Y-half,half,WALL_Y+half,"post")];
+  if(mask&1)out.push(...part(-half,-12,half,WALL_Y,"ns"));
+  if(mask&4)out.push(...part(-half,WALL_Y,half,12+WALL_K*h,"ns"));
+  if(mask&2)out.push(...part(0,WALL_Y-half,12,WALL_Y+half,"ew"));
+  if(mask&8)out.push(...part(-12,WALL_Y-half,0,WALL_Y+half,"ew"));
+  return out;
+}
+// Sandbag wall: two courses of bags laid along the run, staggered, with a
+// darker seam where bags meet.
+function sandbagWall(mask){
+  const t=7,h=5;
+  return wallRuns(mask,t,h,(x0,y0,x1,y1,kind)=>{
+    const along=kind==="ns"?"y":"x",out=[];
+    const [a0,a1]=along==="x"?[x0,x1]:[y0,y1],[b0,b1]=along==="x"?[y0,y1]:[x0,x1];
+    if(kind==="post"){
+      for(const [z,r] of [[1.4,1.6],[3.6,1.5]])for(const b of [b0+1.8,b1-1.8])
+        out.push(sphere(along==="x"?[(a0+a1)/2,b,z]:[b,(a0+a1)/2,z],r+0.9,M.sand));
+      return out;
+    }
+    for(const [z,r,shift] of [[1.4,1.6,0],[3.6,1.5,2.4]]){
+      for(const b of [b0+1.8,b1-1.8]){
+        for(let s=Math.floor((a0-shift)/4.8)*4.8+shift;s<a1;s+=4.8){
+          const lo=Math.max(a0,s+0.25),hi=Math.min(a1,s+4.55);
+          if(hi-lo<0.6)continue;
+          const c=along==="x"?[0,b,z]:[b,0,z];
+          out.push(cyl(c,r,lo,hi,M.sand,along));
+          out.push(cyl(c,r*0.82,Math.max(a0,s-0.25),Math.min(a1,s+0.25),M.canvasSeam,along,{detail:true}));
+        }
+      }
+    }
+    return out;
+  });
+}
+// Concrete wall: cast panels with a capping beam and panel joints. Damage
+// stage 1 knocks chunks off the cap and cracks the face; stage 2 breaks the
+// top down unevenly, shows reinforcing bars and heaps rubble at the foot.
+function concreteWall(mask,damage=0){
+  const t=7,h=8;
+  const seed=k=>{let n=(mask*7919+k*104729+damage*15485863)>>>0;n^=n<<13;n^=n>>>17;n^=n<<5;return (n>>>0)/4294967296;};
+  return wallRuns(mask,t,h,(x0,y0,x1,y1,kind)=>{
+    const out=[];
+    const along=kind==="ns"?1:0,a0=along?y0:x0,a1=along?y1:x1;
+    const span=(lo,hi,z0,z1,mat,inset=0,extra={})=>box(
+      along?[x0+inset,lo,z0]:[lo,y0+inset,z0],along?[x1-inset,hi,z1]:[hi,y1-inset,z1],mat,extra);
+    // Panels of about 4 px; each panel's top drops with damage.
+    const n=Math.max(1,Math.round((a1-a0)/4)),w=(a1-a0)/n;
+    for(let i=0;i<n;i++){
+      const lo=a0+i*w,hi=a0+(i+1)*w,k=Math.round(lo*3)+(kind==="post"?1000:0);
+      const drop=damage===0?0:damage===1?(seed(k)<0.35?2+seed(k+1)*2:0):1.5+seed(k+2)*4;
+      const top=h-drop;
+      out.push(span(lo,hi,1,top,M.concrete));
+      if(drop<0.5)out.push(span(lo,hi,top,top+0.9,M.concrete,-0.45));
+      out.push(span(hi-0.6,hi,1.5,top-0.6,M.concDk,-0.08,{detail:true}));
+      if(drop<0.5)out.push(span(hi-0.6,hi,top+0.9,top+1.0,M.concDk,0.4,{detail:true}));
+      if(damage>0&&seed(k+3)<0.5)out.push(span(lo+0.6,lo+1.0,2,top-0.8,M.track,-0.08,{detail:true}));
+      if(damage===2&&drop>2.5)for(const f of [0.3,0.7]){
+        const at=lo+(hi-lo)*f;
+        out.push(along?cyl([(x0+x1)/2+(f-0.5)*3,at,0],0.3,top,top+1.6,M.steelDk):cyl([at,(y0+y1)/2+(f-0.5)*3,0],0.3,top,top+1.6,M.steelDk));
+      }
+    }
+    // Rubble at the foot of a damaged east-west run, on the visible side.
+    if(damage>0&&kind==="ew"){
+      for(let r=0;r<damage;r++){
+        const at=a0+(a1-a0)*(0.25+0.5*seed(r+50)),rad=0.7+seed(r+70)*0.5;
+        out.push(sphere([at,y1+0.4,rad*0.5],rad,M.concrete));
+      }
+    }
+    return out;
+  });
+}
+
+module.exports={M,box,cyl,sphere,slope,flame,vault,moved,disk,tankBody,tankTurret,jeepBody,jeepTurret,harvester,tiberiumCart,mcv,commsCenter,sandbagWall,concreteWall,turnedBox,
   constructionYard,powerPlant,refinery,barracks,factory,guardTower,GUARD_TOWER_BUILD_FRAMES,rifleman};
 
