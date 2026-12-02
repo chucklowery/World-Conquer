@@ -59,8 +59,7 @@ public:
     short SimLeptonY;
 
     /*
-    **	This records the number of "loads" of Tiberium the unit is carrying. Only
-    **	harvesters use this field.
+    **	This records the number of Tiberium steps carried by a harvester or cart.
     */
     unsigned char Tiberium;
 

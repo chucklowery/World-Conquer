@@ -139,6 +139,7 @@ const LABELS={
   TXT_MHQ:"Mobile HQ",
   TXT_HOVER:"Hovercraft",
   TXT_HARVESTER:"Harvester",
+  TXT_TIBERIUM_CART:"Crystal Cart",
   TXT_JEEP:"Scout Car",
   TXT_DUNE_BUGGY:"Raider Buggy",
   TXT_BIKE:"Recon Bike",

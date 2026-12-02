@@ -145,13 +145,16 @@ function build(outdir){
   const mixer=nativeMixer();
   const archiveContents=new Set();
   const archiveMembers={};
+  // The mixer cannot resolve new original filenames with its stock name
+  // database alone. Supply their names so these members retain provenance.
+  const artNameArgs=[...artNames].flatMap(name=>["--file",name]);
   const mixAudit=path.join(outdir,"_mix_audit");
   fs.mkdirSync(mixAudit,{recursive:true});
   for(const archive of files.filter(x=>x.path.toUpperCase().endsWith(".MIX"))){
     // vanillamix uses RawFileClass's lower-case POSIX basename normalization.
     const alias=path.join(mixAudit,archive.path.toLowerCase());
     fs.copyFileSync(path.join(game,archive.path),alias);
-    const run=cp.spawnSync(mixer,["--list",alias],{encoding:"utf8"});
+    const run=cp.spawnSync(mixer,["--list",...artNameArgs,alias],{encoding:"utf8"});
     if(run.error||run.status!==0)throw Error("Cannot inspect MIX "+archive.path+": "+(run.error||run.stderr));
     for(const line of run.stdout.split(/\r?\n/)){
       const match=line.match(/^\s*([A-Za-z0-9_.-]+\.[A-Za-z0-9]+)\s+\d+\s+\d+\s*$/);

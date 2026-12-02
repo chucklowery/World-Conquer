@@ -557,6 +557,13 @@ bool HouseClass::Can_Build(TechnoTypeClass const* type, HousesType house) const
     if (!type || !type->IsBuildable || !((1L << house) & type->Ownable))
         return (false);
 
+    // Legacy data packs have no cart art. Keep it out of their build menus.
+    if (type->What_Am_I() == RTTI_UNITTYPE
+        && static_cast<UnitTypeClass const*>(type)->Type == UNIT_TIBERIUM_CART
+        && !type->Get_Image_Data()) {
+        return false;
+    }
+
         /*
         **	The computer can always build everthing.
         */

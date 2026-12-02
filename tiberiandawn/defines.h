@@ -1026,6 +1026,7 @@ typedef enum UnitType : signed char
     UNIT_TREX,      //	Tyranosaurus Rex
     UNIT_RAPT,      //	Velociraptor
     UNIT_STEG,      //	Stegasaurus
+    UNIT_TIBERIUM_CART, // Refinery shuttle.
     UNIT_COUNT,
     UNIT_FIRST = 0
 } UnitType;

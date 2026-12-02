@@ -310,6 +310,11 @@ function rosterFrames(scale=1){
   out["MTNK.SHP"]=turretVehicle(m.tankBody(),m.tankTurret(),32,scale);
   out["JEEP.SHP"]=turretVehicle(m.jeepBody(),m.jeepTurret(),32,scale);
   out["HARV.SHP"]=harvesterFrames(scale);
+  out["TCAR.SHP"]=[];
+  for(let load=0;load<3;load++){
+    const model=m.tiberiumCart(load);
+    for(let k=0;k<32;k++)out["TCAR.SHP"].push(unitFrame(model,32,k,{},scale));
+  }
   out["MCV.SHP"]=Array.from({length:32},(_,k)=>unitFrame(m.mcv(),32,k,{},scale));
   out["E1.SHP"]=infantryFrames(scale);
   // Construction yard: idle 0-3, active 4-23 (bdata.cpp:3792-3793).
@@ -368,6 +373,7 @@ function cameoFrames(scale=1){
     FACT:b(m.constructionYard(),"CONST YARD",15),
     // Turned toward the viewer, so the header and the cab glass are in front.
     HARV:cameo(m.harvester(0),"HARVESTER",{scale,k:20}),
+    TCAR:cameo(m.tiberiumCart(2),"CRYSTAL CART",{scale,k:20}),
     JEEP:c(m.jeepBody().concat(m.jeepTurret()),"SCOUT CAR"),
     MTNK:c(tankB.concat(tankT),"BATTLE TANK"),
     MCV:c(m.mcv(),"MOBILE BASE"),

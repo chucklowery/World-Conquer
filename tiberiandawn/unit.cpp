@@ -1283,6 +1283,15 @@ void UnitClass::Enter_Idle_Mode(bool initial)
         Transmit_Message(RADIO_OVER_OUT);
     }
 
+    if (*this == UNIT_TIBERIUM_CART && !In_Radio_Contact()) {
+        if (Mission != MISSION_HARVEST) {
+            Assign_Target(TARGET_NONE);
+            Assign_Destination(TARGET_NONE);
+            Assign_Mission(MISSION_HARVEST);
+        }
+        return;
+    }
+
     if (Class->Primary == WEAPON_NONE) {
         if (Class->IsToHarvest) {
             if (!In_Radio_Contact() && Mission != MISSION_HARVEST) {
@@ -1819,14 +1828,17 @@ void UnitClass::Per_Cell_Process(bool center)
         } else {
             TechnoClass* contact = Contact_With_Whom();
             if (Transmit_Message(RADIO_UNLOADED) == RADIO_RUN_AWAY) {
-                if (*this == UNIT_HARVESTER && contact && contact->What_Am_I() == RTTI_BUILDING
-                    && *((BuildingClass*)contact) != STRUCT_REPAIR) {
+                if ((*this == UNIT_HARVESTER || *this == UNIT_TIBERIUM_CART) && contact
+                    && contact->What_Am_I() == RTTI_BUILDING && *static_cast<BuildingClass*>(contact) != STRUCT_REPAIR) {
                     Assign_Mission(MISSION_HARVEST);
                 } else if (!Target_Legal(NavCom)) {
                     Scatter(0, true);
                 }
             } else {
-                if (*this == UNIT_HARVESTER) {
+                if (*this == UNIT_TIBERIUM_CART && contact && contact->What_Am_I() == RTTI_BUILDING
+                    && *static_cast<BuildingClass*>(contact) == STRUCT_REFINERY && !Target_Legal(NavCom)) {
+                    Scatter(0, true);
+                } else if (*this == UNIT_HARVESTER) {
                     if (Target_Legal(ArchiveTarget)) {
                         Assign_Mission(MISSION_HARVEST);
                         Assign_Destination(ArchiveTarget);
@@ -2147,6 +2159,9 @@ void UnitClass::Draw_It(int x, int y, WindowNumberType window)
                     32 + (((UnitClass::BodyShape[facing] + 2) / 4) * 4) + _hstage[Fetch_Stage() % sizeof(_hstage)];
             } else {
                 shapenum = UnitClass::BodyShape[facing];
+                if (*this == UNIT_TIBERIUM_CART && Tiberium) {
+                    shapenum += Tiberium >= UnitTypeClass::STEP_COUNT / 2 ? 64 : 32;
+                }
                 if (Class->IsAnimating) {
                     shapenum = Fetch_Stage();
                 }
@@ -2306,6 +2321,32 @@ void UnitClass::Draw_It(int x, int y, WindowNumberType window)
                       HouseClass::As_Pointer(Flagged)->Remap_Table(false, false),
                       Map.UnitShadow,
                       Flagged);
+    }
+
+    if (!is_hidden && *this == UNIT_TIBERIUM_CART && Mission == MISSION_HARVEST) {
+        UnitClass* harvester = Cart_Harvester();
+        int hx, hy;
+        if (harvester && harvester->Visual_Character() != VISUAL_HIDDEN && Cart_Is_Alongside(*harvester)
+            && Map.Coord_To_Pixel(harvester->Coord, hx, hy)) {
+            GraphicViewPortClass view(LogicPage->Get_Graphic_Buffer(),
+                                      WindowList[window][WINDOWX] + LogicPage->Get_XPos(),
+                                      WindowList[window][WINDOWY] + LogicPage->Get_YPos(),
+                                      WindowList[window][WINDOWWIDTH],
+                                      WindowList[window][WINDOWHEIGHT]);
+            const int dx = x - hx;
+            const int dy = y - hy;
+            const int source_x = hx + dx / 5;
+            const int source_y = hy + dy / 5 - 5;
+            const int end_x = x - dx / 6;
+            const int end_y = y - dy / 6 - 3;
+            view.Draw_Line(source_x, source_y, end_x, end_y, GREY);
+            view.Draw_Line(source_x + 1, source_y, end_x + 1, end_y, WHITE);
+            const int phase = Frame % 6;
+            if ((harvester->Tiberium || Tiberium) && phase < 4) {
+                const int particle_y = end_y + phase;
+                view.Draw_Line(end_x, particle_y, end_x + 1, particle_y, LTBLUE);
+            }
+        }
     }
 
     TarComClass::Draw_It(x, y, window);
@@ -2689,6 +2730,128 @@ int UnitClass::Mission_Unload(void)
     return (TICKS_PER_SECOND);
 }
 
+// ArchiveTarget is the rendezvous unit for carts. Clearing it before docking
+// leaves the normal refinery radio protocol free to use the field.
+UnitClass* UnitClass::Cart_Harvester() const
+{
+    UnitClass* harvester = As_Unit(ArchiveTarget);
+    if (harvester && harvester->IsActive && !harvester->IsInLimbo && harvester->Strength > 0
+        && harvester->House == House && *harvester == UNIT_HARVESTER && harvester->Mission == MISSION_HARVEST
+        && !harvester->In_Radio_Contact() && harvester->IsHarvesting) {
+        return harvester;
+    }
+    return nullptr;
+}
+
+bool UnitClass::Cart_Is_Alongside(UnitClass const& harvester) const
+{
+    if (::Distance(Coord, harvester.Coord) > CELL_LEPTON_W + CELL_LEPTON_W / 2
+        || Coord_Cell(Coord) == Coord_Cell(harvester.Coord)) {
+        return false;
+    }
+
+    const int heading = Dir_Facing(harvester.PrimaryFacing.Current());
+    const int bearing = Dir_Facing(::Direction(harvester.Coord, Coord));
+    const int side = (bearing - heading + 8) % 8;
+    return (side == 2 || side == 6)
+        && Dir_Facing(PrimaryFacing.Current()) == heading;
+}
+
+bool UnitClass::Cart_Collect_Tiberium()
+{
+    constexpr int capacity = UnitTypeClass::STEP_COUNT;
+    constexpr int rendezvous_load = capacity * 3 / 4;
+    if (Tiberium >= capacity)
+        return false;
+
+    UnitClass* harvester = Cart_Harvester();
+    if (!harvester) {
+        ArchiveTarget = TARGET_NONE;
+        if (Tiberium)
+            return false;
+
+        int nearest = INT_MAX;
+        for (int i = 0; i < Units.Count(); ++i) {
+            UnitClass* candidate = Units.Ptr(i);
+            if (*candidate != UNIT_HARVESTER || candidate->House != House || candidate->Tiberium < rendezvous_load)
+                continue;
+
+            const int distance = ::Distance(Coord, candidate->Coord);
+            if (distance >= nearest)
+                continue;
+
+            bool reserved = false;
+            for (int j = 0; j < Units.Count(); ++j) {
+                UnitClass* cart = Units.Ptr(j);
+                if (cart != this && *cart == UNIT_TIBERIUM_CART && cart->Mission == MISSION_HARVEST
+                    && cart->Cart_Harvester() == candidate) {
+                    reserved = true;
+                    break;
+                }
+            }
+            if (reserved)
+                continue;
+
+            const TARGET previous = ArchiveTarget;
+            ArchiveTarget = candidate->As_Target();
+            if (Cart_Harvester()) {
+                nearest = distance;
+            } else {
+                ArchiveTarget = previous;
+            }
+        }
+        harvester = Cart_Harvester();
+        if (!harvester) {
+            Assign_Destination(TARGET_NONE);
+            return true;
+        }
+    }
+
+    const bool alongside = Cart_Is_Alongside(*harvester);
+    if (alongside && harvester->Tiberium) {
+        const int amount = MIN(2, MIN(capacity - Tiberium, static_cast<int>(harvester->Tiberium)));
+        harvester->Tiberium -= amount;
+        Tiberium += amount;
+        harvester->Mark(MARK_CHANGE);
+        Mark(MARK_CHANGE);
+        if (Tiberium == capacity)
+            return false;
+    } else if (alongside) {
+        Mark(MARK_CHANGE);
+    }
+
+    // Finish the current track before retargeting. Replacing NavCom while
+    // driving clears the queued path, which can break smooth vehicle turns.
+    if (IsDriving)
+        return true;
+
+    const CELL present = Coord_Cell(harvester->Coord);
+    const CELL next = harvester->IsDriving ? Coord_Cell(harvester->Head_To_Coord()) : present;
+    const DirType heading = next != present ? ::Direction(present, next) : harvester->PrimaryFacing.Current();
+    const int facing = Dir_Facing(heading);
+    CELL destination = -1;
+    int nearest = INT_MAX;
+    for (int side : {2, 6}) {
+        const FacingType lateral = static_cast<FacingType>((facing + side) % 8);
+        const CELL cell = Adjacent_Cell(next, lateral);
+        if (!Map.In_Radar(cell) || (cell != Coord_Cell(Coord) && Can_Enter_Cell(cell) != MOVE_OK))
+            continue;
+        const int distance = ::Distance(Coord, Cell_Coord(cell));
+        if (distance < nearest) {
+            nearest = distance;
+            destination = cell;
+        }
+    }
+
+    if (destination == Coord_Cell(Coord)) {
+        Assign_Destination(TARGET_NONE);
+        Do_Turn(heading);
+    } else {
+        Assign_Destination(destination >= 0 ? ::As_Target(destination) : TARGET_NONE);
+    }
+    return true;
+}
+
 /***********************************************************************************************
  * UnitClass::Mission_Harvest -- Handles the harvesting process used by harvesters.            *
  *                                                                                             *
@@ -2722,7 +2885,15 @@ int UnitClass::Mission_Harvest(void)
     **	A non-harvesting type unit will just sit still if it is given the harvest mission. This
     **	allows combat units to act "brain dead".
     */
-    if (!Class->IsToHarvest)
+    if (*this == UNIT_TIBERIUM_CART && Status == LOOKING) {
+        if (!Cart_Collect_Tiberium()) {
+            ArchiveTarget = TARGET_NONE;
+            Assign_Destination(TARGET_NONE);
+            Status = FINDHOME;
+        }
+        return 3;
+    }
+    if (!Class->IsToHarvest && *this != UNIT_TIBERIUM_CART)
         return (TICKS_PER_SECOND * 30);
 
     switch (Status) {
@@ -4280,7 +4451,7 @@ int UnitClass::Pip_Count(void) const
     if (Class->IsTransporter) {
         return (How_Many());
     }
-    if (Class->IsToHarvest) {
+    if (Class->IsToHarvest || *this == UNIT_TIBERIUM_CART) {
         return (Fixed_To_Cardinal(UnitTypeClass::FULL_LOAD_CREDITS / 100, Tiberium_Load()));
     }
     return (0);

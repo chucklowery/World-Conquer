@@ -151,7 +151,7 @@ void DriveClass::Force_Track(int track, COORDINATE coord)
  *=============================================================================================*/
 int DriveClass::Tiberium_Load(void) const
 {
-    if (*this == UNIT_HARVESTER) {
+    if (*this == UNIT_HARVESTER || *this == UNIT_TIBERIUM_CART) {
         return (Cardinal_To_Fixed(UnitTypeClass::STEP_COUNT, Tiberium));
     }
     return (0x0000);
@@ -597,7 +597,15 @@ bool DriveClass::While_Moving(void)
     **	visibly move on the map, then process accordingly.
     ** Slow the unit down if he's carrying a flag.
     */
-    MPHType maxspeed = MPHType(min((int)(Class->MaxSpeed * House->GroundspeedBias), (int)MPH_LIGHT_SPEED));
+    int cruising_speed = Class->MaxSpeed;
+    if (*this == UNIT_TIBERIUM_CART && Mission == MISSION_HARVEST) {
+        const UnitClass* cart = static_cast<UnitClass*>(this);
+        const UnitClass* harvester = cart->Cart_Harvester();
+        if (harvester && cart->Cart_Is_Alongside(*harvester)) {
+            cruising_speed = harvester->Class->MaxSpeed;
+        }
+    }
+    MPHType maxspeed = MPHType(min((int)(cruising_speed * House->GroundspeedBias), (int)MPH_LIGHT_SPEED));
     if (((UnitClass*)this)->Flagged != HOUSE_NONE) {
         actual = SpeedAccum + Fixed_To_Cardinal(maxspeed / 2, Speed);
     } else {

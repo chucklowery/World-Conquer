@@ -231,7 +231,9 @@ RadioMessageType BuildingClass::Receive_Message(RadioClass* from, RadioMessageTy
             return (RADIO_NEGATIVE);
 
         case STRUCT_REFINERY:
-            if (from->What_Am_I() == RTTI_UNIT && *((UnitClass*)from) == UNIT_HARVESTER
+            if (from->What_Am_I() == RTTI_UNIT
+                && (*static_cast<UnitClass*>(from) == UNIT_HARVESTER
+                    || *static_cast<UnitClass*>(from) == UNIT_TIBERIUM_CART)
                 && (ScenarioInit || !Is_Something_Attached())) {
 
                 return ((Contact_With_Whom() != from) ? RADIO_ROGER : RADIO_NEGATIVE);
