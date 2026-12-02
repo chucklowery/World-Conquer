@@ -238,6 +238,9 @@ async function playMatch(page,{clickGame,screenshot,logText,playerHouse,canvas,s
       throw Error("The refinery did not deliver "+unit);
   }
   if(stopAfterRefinery)return;
+  // Early, while the computer is still building: a controlled unload needs
+  // the refinery and its units alive.
+  if(cadenceMode)await unloadCadence(page,logText,screenshot);
   // Reserve the factory's 3x3 footprint early and let the harvester work
   // while the factory builds. The refinery unlocks it as soon as it is placed.
   await buildStructure("WEAP",STEP_MS);
@@ -311,55 +314,58 @@ async function playMatch(page,{clickGame,screenshot,logText,playerHouse,canvas,s
     steps:steps.steps};
   fs.writeFileSync(path.join(root,"stock-scenario-metrics.json"),JSON.stringify(steps.metrics,null,2)+"\n");
   step("ran-2-minutes");
-  if(cadenceMode)await unloadCadence(page,logText,screenshot);
 }
 
-// ADR-0010: a Crystal Cart unloads 1.4 times as fast as a harvester. The
-// test hook (request 4) gives the player's harvester and cart a full load
-// (28 steps); each drives home and unloads. Counted from the refinery's raw
-// bails ([browser-event] refinery-bail: load steps moved and left), which do
-// not depend on silo space: a full cart takes 20 bails, a harvester 28.
+// ADR-0010: a Crystal Cart unloads 1.4 times as fast as a harvester.
+// Counted from the refinery's raw bails ([browser-event] refinery-bail: load
+// steps moved and left), which do not depend on silo space. Test hooks
+// (test_hooks.cpp) make the unloads controlled: first the player's carts are
+// held and the harvester gets a full load (28 steps), which must take 28
+// bails; then the carts are released and a cart gets a full load, which must
+// take 20. A free cart would empty a full harvester waiting by the refinery.
 const cadenceMode=process.env.STOCK_SCENARIO_UNLOAD_CADENCE==="1";
 async function unloadCadence(page,logText,screenshot){
   const r=audit.unloadCadence={};
-  const since=(await logText()).length;
-  const filled=new Map();
-  for(let tries=0;tries<12;tries++){
-    const result=await page.evaluate(()=>typeof Module._Browser_Test_Request==="function"?Module._Browser_Test_Request(4):-1);
-    if(result!==1)throw Error("Test hook request 4 was refused ("+result+"); is --browser-test-hooks passed?");
-    await page.waitForTimeout(2500);
-    for(const m of (await logText()).slice(since).matchAll(/\[browser-event\] test-full-load unit=(\S+) id=(-?\d+)/g))
-      if(!filled.has(m[2]))filled.set(m[2],m[1]);
-    const names=[...filled.values()];
-    if(names.includes("HARV")&&names.includes("TCAR"))break;
-    await page.waitForTimeout(5000);   // one may be docking; ask again
-  }
-  r.filled=Object.fromEntries(filled);
-  const names=[...filled.values()];
-  if(!names.includes("HARV")||!names.includes("TCAR"))throw Error("The test hook could not give a full load to a harvester and a cart: "+JSON.stringify(r.filled));
-  // A full unload: consecutive bails of one unit from a load of 28 to 0.
-  const fullUnloads=text=>{
-    const runs=new Map(),done=[];
-    for(const m of text.matchAll(/\[browser-event\] refinery-bail house=\S+ unit=(\S+) id=(-?\d+) steps=(\d+) left=(\d+)/g)){
-      const [,unit,id,steps,left]=m;
-      if(!filled.has(id))continue;
-      let run=runs.get(id);
-      if(!run){run={unit,start:Number(steps)+Number(left),bails:0,steps:0};runs.set(id,run);}
-      run.bails++;run.steps+=Number(steps);
-      if(Number(left)===0){done.push(run);runs.delete(id);}
-    }
-    return done.filter(x=>x.start===28);
+  const request=async n=>{
+    const res=await page.evaluate(n=>typeof Module._Browser_Test_Request==="function"?Module._Browser_Test_Request(n):-1,n);
+    if(res!==1)throw Error("Test hook request "+n+" was refused ("+res+"); is --browser-test-hooks passed?");
   };
-  const found={};
-  for(let t=0;t<60&&!(found.HARV&&found.TCAR);t++){
-    await page.waitForTimeout(5000);
-    for(const run of fullUnloads((await logText()).slice(since)))if(!found[run.unit])found[run.unit]=run;
+  // Ask until a unit of the kind is filled (one that is docking is skipped).
+  async function fill(n,unit){
+    const since=(await logText()).length;
+    for(let tries=0;tries<12;tries++){
+      await request(n);
+      await page.waitForTimeout(2000);
+      const m=new RegExp("\\[browser-event\\] test-full-load unit="+unit+" id=(-?\\d+)").exec((await logText()).slice(since));
+      if(m)return {id:m[1],since};
+      await page.waitForTimeout(4000);
+    }
+    throw Error("The test hook could not give a "+unit+" a full load");
   }
-  r.unloads=found;
+  // The unit's bails from the first after `since` to the one that empties it.
+  async function unload(id,since,label){
+    const re=new RegExp("\\[browser-event\\] refinery-bail house=\\S+ unit=\\S+ id="+id+" steps=(\\d+) left=(\\d+)","g");
+    for(let t=0;t<60;t++){
+      await page.waitForTimeout(5000);
+      const bails=[...(await logText()).slice(since).matchAll(re)].map(m=>({steps:Number(m[1]),left:Number(m[2])}));
+      const end=bails.findIndex(b=>b.left===0);
+      if(end>=0){
+        const run=bails.slice(0,end+1);
+        return {start:run[0].steps+run[0].left,bails:run.length,steps:run.reduce((a,b)=>a+b.steps,0)};
+      }
+    }
+    throw Error("The "+label+" did not finish unloading a full load within 5 minutes");
+  }
+  const harvester=await fill(5,"HARV");
+  r.harvester=await unload(harvester.id,harvester.since,"harvester");
+  await request(6);
+  const cart=await fill(4,"TCAR");
+  r.cart=await unload(cart.id,cart.since,"cart");
   await screenshot("unload-cadence");
-  if(!found.HARV||!found.TCAR)throw Error("No full unload seen for "+(!found.TCAR?"the cart":"the harvester")+" within 5 minutes: "+JSON.stringify(r));
-  if(found.TCAR.steps!==28||found.TCAR.bails!==20)throw Error("A full cart should unload 28 steps in 20 bails: "+JSON.stringify(found.TCAR));
-  if(found.HARV.steps!==28||found.HARV.bails!==28)throw Error("A full harvester should unload 28 steps in 28 bails: "+JSON.stringify(found.HARV));
+  if(r.harvester.start!==28||r.harvester.steps!==28||r.harvester.bails!==28)
+    throw Error("A full harvester should unload 28 steps in 28 bails: "+JSON.stringify(r.harvester));
+  if(r.cart.start!==28||r.cart.steps!==28||r.cart.bails!==20)
+    throw Error("A full cart should unload 28 steps in 20 bails: "+JSON.stringify(r.cart));
 }
 
 // M3 automated win (STOCK_SCENARIO_WIN=1). The engine declares a win only

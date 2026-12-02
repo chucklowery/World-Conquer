@@ -781,11 +781,15 @@ The owner's playtest asked for two changes, both under `WC_CRYSTAL_CART`:
   the cart is collecting.
 - **Evidence.** The refinery logs every bail in raw load steps
   (`[browser-event] refinery-bail ... steps=N left=M`), before silo space
-  caps what reaches the house. In `stock-scenario` a CI-only test hook
-  (request 4) gives the player's harvester and cart a full load; the cart
-  must unload its 28 steps in 20 bails and the harvester in 28. `ai-match`
-  requires the computer's carts to show two-step bails and its harvesters
-  none.
+  caps what reaches the house. In `stock-scenario`, right after the
+  refinery delivers its units, CI-only test hooks (`test_hooks.cpp`,
+  requests 4-6) hold the player's carts and give the harvester a full load,
+  which must unload 28 steps in 28 bails; then release the carts and give a
+  cart a full load, which must unload in 20. (A free cart would empty a
+  full harvester waiting by a busy refinery.) `ai-match` requires the
+  computer's carts to show two-step bails and its harvesters none of more
+  than one step; a harvester that a cart emptied while it waited docks
+  empty, a bail of zero steps.
 Decision 4's constants become: no rendezvous threshold, two steps per
 transfer, 1.4x unloading.
 
