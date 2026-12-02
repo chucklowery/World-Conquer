@@ -2342,7 +2342,7 @@ void UnitClass::Draw_It(int x, int y, WindowNumberType window)
     if (!is_hidden && Is_Crystal_Cart(Class->Type) && Mission == MISSION_HARVEST) {
         UnitClass* harvester = Cart_Harvester();
         int hx, hy;
-        if (harvester && harvester->Visual_Character() != VISUAL_HIDDEN && Cart_Is_Alongside(*harvester)
+        if (harvester && harvester->Visual_Character() != VISUAL_HIDDEN && Cart_Is_Near(*harvester)
             && Map.Coord_To_Pixel(harvester->Coord, hx, hy)) {
             GraphicViewPortClass view(LogicPage->Get_Graphic_Buffer(),
                                       WindowList[window][WINDOWX] + LogicPage->Get_XPos(),
@@ -2748,23 +2748,69 @@ int UnitClass::Mission_Unload(void)
 }
 
 #ifdef WC_CRYSTAL_CART
-// ADR-0010. ArchiveTarget is the rendezvous unit for carts. Clearing it before
+// ADR-0010. ArchiveTarget is the harvester a cart follows. Clearing it before
 // docking leaves the normal refinery radio protocol free to use the field.
+//
+// A cart follows the nearest of its house's harvesters at any load and takes
+// crystal from any of them that is next to it (owner playtest, 2026-12-02;
+// it used to wait for a harvester 75% full). It goes home when full, or when
+// it carries crystal and no harvester is left to follow.
+
+// A harvester a cart may follow: alive, its own house's, out harvesting and
+// not docking at a refinery.
+bool UnitClass::Cart_Can_Follow(UnitClass const* harvester) const
+{
+    return harvester && harvester->IsActive && !harvester->IsInLimbo && harvester->Strength > 0
+           && harvester->House == House && *harvester == UNIT_HARVESTER && harvester->Mission == MISSION_HARVEST
+           && !harvester->In_Radio_Contact();
+}
+
 UnitClass* UnitClass::Cart_Harvester() const
 {
     UnitClass* harvester = As_Unit(ArchiveTarget);
-    if (harvester && harvester->IsActive && !harvester->IsInLimbo && harvester->Strength > 0
-        && harvester->House == House && *harvester == UNIT_HARVESTER && harvester->Mission == MISSION_HARVEST
-        && !harvester->In_Radio_Contact() && harvester->IsHarvesting) {
-        return harvester;
-    }
-    return nullptr;
+    return Cart_Can_Follow(harvester) ? harvester : nullptr;
 }
 
+// The harvester to follow: one no other cart follows before a shared one,
+// then one carrying crystal before an empty one, then the nearest.
+UnitClass* UnitClass::Cart_Pick_Harvester() const
+{
+    UnitClass* best = nullptr;
+    int best_rank = INT_MAX;
+    int best_distance = INT_MAX;
+    for (int i = 0; i < Units.Count(); ++i) {
+        UnitClass* candidate = Units.Ptr(i);
+        if (!Cart_Can_Follow(candidate))
+            continue;
+
+        bool shared = false;
+        for (int j = 0; j < Units.Count() && !shared; ++j) {
+            UnitClass* cart = Units.Ptr(j);
+            shared = cart != this && Is_Crystal_Cart(cart->Class->Type) && cart->Mission == MISSION_HARVEST
+                     && cart->Cart_Harvester() == candidate;
+        }
+        const int rank = (shared ? 2 : 0) + (candidate->Tiberium ? 0 : 1);
+        const int distance = ::Distance(Coord, candidate->Coord);
+        if (rank < best_rank || (rank == best_rank && distance < best_distance)) {
+            best = candidate;
+            best_rank = rank;
+            best_distance = distance;
+        }
+    }
+    return best;
+}
+
+// Close enough to pass crystal across: within a cell and a half, not on top.
+bool UnitClass::Cart_Is_Near(UnitClass const& harvester) const
+{
+    return ::Distance(Coord, harvester.Coord) <= CELL_LEPTON_W + CELL_LEPTON_W / 2
+           && Coord_Cell(Coord) != Coord_Cell(harvester.Coord);
+}
+
+// Beside the harvester and facing its way, so it can drive along with it.
 bool UnitClass::Cart_Is_Alongside(UnitClass const& harvester) const
 {
-    if (::Distance(Coord, harvester.Coord) > CELL_LEPTON_W + CELL_LEPTON_W / 2
-        || Coord_Cell(Coord) == Coord_Cell(harvester.Coord)) {
+    if (!Cart_Is_Near(harvester)) {
         return false;
     }
 
@@ -2777,66 +2823,39 @@ bool UnitClass::Cart_Is_Alongside(UnitClass const& harvester) const
 bool UnitClass::Cart_Collect_Tiberium()
 {
     constexpr int capacity = UnitTypeClass::STEP_COUNT;
-    constexpr int rendezvous_load = capacity * 3 / 4;
     if (Tiberium >= capacity)
         return false;
 
+    // Re-choose only between tracks: replacing NavCom while driving clears the
+    // queued path, which can break smooth vehicle turns.
     UnitClass* harvester = Cart_Harvester();
-    if (!harvester) {
-        ArchiveTarget = TARGET_NONE;
-        if (Tiberium)
-            return false;
-
-        int nearest = INT_MAX;
-        for (int i = 0; i < Units.Count(); ++i) {
-            UnitClass* candidate = Units.Ptr(i);
-            if (*candidate != UNIT_HARVESTER || candidate->House != House || candidate->Tiberium < rendezvous_load)
-                continue;
-
-            const int distance = ::Distance(Coord, candidate->Coord);
-            if (distance >= nearest)
-                continue;
-
-            bool reserved = false;
-            for (int j = 0; j < Units.Count(); ++j) {
-                UnitClass* cart = Units.Ptr(j);
-                if (cart != this && Is_Crystal_Cart(cart->Class->Type) && cart->Mission == MISSION_HARVEST
-                    && cart->Cart_Harvester() == candidate) {
-                    reserved = true;
-                    break;
-                }
-            }
-            if (reserved)
-                continue;
-
-            const TARGET previous = ArchiveTarget;
-            ArchiveTarget = candidate->As_Target();
-            if (Cart_Harvester()) {
-                nearest = distance;
-            } else {
-                ArchiveTarget = previous;
-            }
-        }
-        harvester = Cart_Harvester();
-        if (!harvester)
-            return true;
+    if (!harvester || !IsDriving) {
+        harvester = Cart_Pick_Harvester();
+        ArchiveTarget = harvester ? harvester->As_Target() : TARGET_NONE;
     }
 
-    const bool alongside = Cart_Is_Alongside(*harvester);
-    if (alongside && harvester->Tiberium) {
-        const int amount = MIN(2, MIN(capacity - Tiberium, static_cast<int>(harvester->Tiberium)));
-        harvester->Tiberium -= amount;
+    // Take crystal from the followed harvester, or from any other next to it.
+    UnitClass* source = harvester && harvester->Tiberium && Cart_Is_Near(*harvester) ? harvester : nullptr;
+    for (int i = 0; i < Units.Count() && !source; ++i) {
+        UnitClass* candidate = Units.Ptr(i);
+        if (Cart_Can_Follow(candidate) && candidate->Tiberium && Cart_Is_Near(*candidate))
+            source = candidate;
+    }
+    if (source) {
+        const int amount = MIN(2, MIN(capacity - Tiberium, static_cast<int>(source->Tiberium)));
+        source->Tiberium -= amount;
         Tiberium += amount;
-        harvester->Mark(MARK_CHANGE);
+        source->Mark(MARK_CHANGE);
         Mark(MARK_CHANGE);
         if (Tiberium == capacity)
             return false;
-    } else if (alongside) {
+    } else if (harvester && Cart_Is_Near(*harvester)) {
         Mark(MARK_CHANGE);
     }
 
-    // Finish the current track before retargeting. Replacing NavCom while
-    // driving clears the queued path, which can break smooth vehicle turns.
+    if (!harvester)
+        return Tiberium == 0;
+
     if (IsDriving)
         return true;
 

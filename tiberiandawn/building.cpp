@@ -4565,7 +4565,25 @@ int BuildingClass::Mission_Harvest(void)
 
             FootClass* techno = Attached_Object();
             if (techno) {
+#ifdef WC_CRYSTAL_CART
+                /*
+                ** ADR-0010: a cart unloads 1.4 times as fast as a harvester,
+                ** 7 steps for every 5 bails. A bail taken at a load of 0 or 3
+                ** modulo 7 moves a second step; a second step never skips one
+                ** of those loads, so the ratio holds from any starting load
+                ** (a full load of 28 takes 20 bails instead of 28).
+                */
+                const bool cart_bonus = techno->What_Am_I() == RTTI_UNIT
+                                        && Is_Crystal_Cart(static_cast<UnitClass*>(techno)->Class->Type)
+                                        && (static_cast<UnitClass*>(techno)->Tiberium % 7 == 0
+                                            || static_cast<UnitClass*>(techno)->Tiberium % 7 == 3);
+#endif
                 int bail = techno->Offload_Tiberium_Bail();
+#ifdef WC_CRYSTAL_CART
+                if (cart_bonus && techno->Tiberium_Load()) {
+                    bail += techno->Offload_Tiberium_Bail();
+                }
+#endif
 
                 if (bail) {
 #ifdef __EMSCRIPTEN__
