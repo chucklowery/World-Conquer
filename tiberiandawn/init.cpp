@@ -53,7 +53,7 @@
 #include "common/vqaconfig.h"
 #include "common/wspudp.h"
 #include "common/paths.h"
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__) || defined(WC_MINIMUM_ROSTER)
 #include "common/settings.h"
 #endif
 #include "common/winasm.h"
@@ -1434,6 +1434,11 @@ bool Select_Game(bool fade)
         std::printf("[browser-event] scenario-start name=%s type=%d\n", Scen.ScenarioName, (int)GameToPlay);
         std::fflush(stdout);
         std::printf("[browser-game] scenario.request=%s\n", Scen.ScenarioName);
+#endif
+#ifdef WC_MINIMUM_ROSTER
+        // A new match plays the tech tree chosen in Settings; a loaded save
+        // keeps the one it was saved with (save_session.cpp).
+        Browser_Set_Roster(Settings.Options.FullTechTree);
 #endif
         if (!Start_Scenario(Scen.ScenarioName)) {
 #ifdef __EMSCRIPTEN__

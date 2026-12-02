@@ -58,6 +58,43 @@ namespace
         return false;
     }
 
+    // The stock build rules of every type, captured before the first change,
+    // so the mode can switch both ways (a save made in the other mode).
+    struct StockRule
+    {
+        bool IsBuildable;
+        unsigned short Ownable;
+    };
+    StockRule StockBuildings[STRUCT_COUNT];
+    StockRule StockUnits[UNIT_COUNT];
+    StockRule StockInfantry[INFANTRY_COUNT];
+    StockRule StockAircraft[AIRCRAFT_COUNT];
+    bool Captured = false;
+    bool FullTree = false;
+
+    template <class Type, class Index, size_t N> void Each(StockRule (&rules)[N], bool restore)
+    {
+        for (size_t i = 0; i < N; i++) {
+            TechnoTypeClass& t =
+                const_cast<TechnoTypeClass&>(static_cast<TechnoTypeClass const&>(Type::As_Reference((Index)i)));
+            if (restore) {
+                t.IsBuildable = rules[i].IsBuildable;
+                t.Ownable = rules[i].Ownable;
+            } else {
+                rules[i].IsBuildable = t.IsBuildable;
+                rules[i].Ownable = t.Ownable;
+            }
+        }
+    }
+
+    void Stock(bool restore)
+    {
+        Each<BuildingTypeClass, StructType>(StockBuildings, restore);
+        Each<UnitTypeClass, UnitType>(StockUnits, restore);
+        Each<InfantryTypeClass, InfantryType>(StockInfantry, restore);
+        Each<AircraftTypeClass, AircraftType>(StockAircraft, restore);
+    }
+
     void Set(TechnoTypeClass const& type, bool buildable)
     {
         TechnoTypeClass& t = const_cast<TechnoTypeClass&>(type);
@@ -65,36 +102,60 @@ namespace
         if (buildable)
             t.Ownable |= HOUSEF_GOOD | HOUSEF_BAD;
     }
+
+    int Buildable_Count()
+    {
+        int n = 0;
+        for (int i = 0; i < STRUCT_COUNT; i++)
+            n += BuildingTypeClass::As_Reference((StructType)i).IsBuildable ? 1 : 0;
+        for (int i = 0; i < UNIT_COUNT; i++)
+            n += UnitTypeClass::As_Reference((UnitType)i).IsBuildable ? 1 : 0;
+        for (int i = 0; i < INFANTRY_COUNT; i++)
+            n += InfantryTypeClass::As_Reference((InfantryType)i).IsBuildable ? 1 : 0;
+        for (int i = 0; i < AIRCRAFT_COUNT; i++)
+            n += AircraftTypeClass::As_Reference((AircraftType)i).IsBuildable ? 1 : 0;
+        return n;
+    }
 } // namespace
+
+void Browser_Set_Roster(bool full)
+{
+    if (!Captured) {
+        Stock(false);
+        Captured = true;
+    }
+    Stock(true);
+    FullTree = full;
+
+    // [Options] FullTechTree (play view Settings, off by default): the stock
+    // tech tree and its faction split, for testing. Types without final art
+    // draw with their wireframe placeholders, which every default CI match
+    // job rejects.
+    if (!full) {
+        for (int i = 0; i < STRUCT_COUNT; i++) {
+            StructType s = (StructType)i;
+            if (s == STRUCT_CONST)
+                continue;
+            Set(BuildingTypeClass::As_Reference(s), In(s, RosterBuildings));
+        }
+        for (int i = 0; i < UNIT_COUNT; i++)
+            Set(UnitTypeClass::As_Reference((UnitType)i), In((UnitType)i, RosterUnits));
+        for (int i = 0; i < INFANTRY_COUNT; i++)
+            Set(InfantryTypeClass::As_Reference((InfantryType)i), In((InfantryType)i, RosterInfantry));
+        for (int i = 0; i < AIRCRAFT_COUNT; i++)
+            Set(AircraftTypeClass::As_Reference((AircraftType)i), false);
+    }
+    printf("[browser-event] roster mode=%s buildable=%d\n", full ? "full" : "minimum", Buildable_Count());
+    fflush(stdout);
+}
+
+bool Browser_Full_Tech_Tree()
+{
+    return FullTree;
+}
 
 void Browser_Apply_Roster()
 {
-    // [Options] FullTechTree (play view Settings, off by default): keep the
-    // stock tech tree and its faction split for testing. Types without final
-    // art draw with their wireframe placeholders, which every CI match job
-    // rejects, so CI never sets it.
-    if (Settings.Options.FullTechTree) {
-        printf("[browser-event] roster full-tech-tree\n");
-        fflush(stdout);
-        return;
-    }
-    for (int i = 0; i < STRUCT_COUNT; i++) {
-        StructType s = (StructType)i;
-        BuildingTypeClass const& type = BuildingTypeClass::As_Reference(s);
-        if (s == STRUCT_CONST)
-            continue;
-        Set(type, In(s, RosterBuildings));
-    }
-    for (int i = 0; i < UNIT_COUNT; i++)
-        Set(UnitTypeClass::As_Reference((UnitType)i), In((UnitType)i, RosterUnits));
-    for (int i = 0; i < INFANTRY_COUNT; i++)
-        Set(InfantryTypeClass::As_Reference((InfantryType)i), In((InfantryType)i, RosterInfantry));
-    for (int i = 0; i < AIRCRAFT_COUNT; i++)
-        Set(AircraftTypeClass::As_Reference((AircraftType)i), false);
-    printf("[browser-event] roster structures=%d units=%d infantry=%d\n",
-           (int)(sizeof(RosterBuildings) / sizeof(RosterBuildings[0])),
-           (int)(sizeof(RosterUnits) / sizeof(RosterUnits[0])),
-           (int)(sizeof(RosterInfantry) / sizeof(RosterInfantry[0])));
-    fflush(stdout);
+    Browser_Set_Roster(Settings.Options.FullTechTree);
 }
 #endif
