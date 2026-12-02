@@ -1829,7 +1829,8 @@ void UnitClass::Per_Cell_Process(bool center)
             TechnoClass* contact = Contact_With_Whom();
             if (Transmit_Message(RADIO_UNLOADED) == RADIO_RUN_AWAY) {
                 if ((*this == UNIT_HARVESTER || *this == UNIT_TIBERIUM_CART) && contact
-                    && contact->What_Am_I() == RTTI_BUILDING && *static_cast<BuildingClass*>(contact) != STRUCT_REPAIR) {
+                    && contact->What_Am_I() == RTTI_BUILDING
+                    && *static_cast<BuildingClass*>(contact) != STRUCT_REPAIR) {
                     Assign_Mission(MISSION_HARVEST);
                 } else if (!Target_Legal(NavCom)) {
                     Scatter(0, true);
@@ -2753,8 +2754,7 @@ bool UnitClass::Cart_Is_Alongside(UnitClass const& harvester) const
     const int heading = Dir_Facing(harvester.PrimaryFacing.Current());
     const int bearing = Dir_Facing(::Direction(harvester.Coord, Coord));
     const int side = (bearing - heading + 8) % 8;
-    return (side == 2 || side == 6)
-        && Dir_Facing(PrimaryFacing.Current()) == heading;
+    return (side == 2 || side == 6) && Dir_Facing(PrimaryFacing.Current()) == heading;
 }
 
 bool UnitClass::Cart_Collect_Tiberium()

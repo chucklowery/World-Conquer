@@ -2948,8 +2948,9 @@ void BuildingClass::Grand_Opening(bool captured)
             }
 
             UnitClass* unit = new UnitClass(type, House->Class->House);
-            if (unit && (unit->Unlimbo(Cell_Coord(exit), DIR_SW)
-                         || unit->Unlimbo(Cell_Coord(Nearby_Location(unit)), DIR_SW))) {
+            if (unit
+                && (unit->Unlimbo(Cell_Coord(exit), DIR_SW)
+                    || unit->Unlimbo(Cell_Coord(Nearby_Location(unit)), DIR_SW))) {
                 continue;
             }
 

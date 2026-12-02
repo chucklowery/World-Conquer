@@ -1004,28 +1004,28 @@ typedef enum InfantryType : signed char
 typedef enum UnitType : signed char
 {
     UNIT_NONE = -1,
-    UNIT_HTANK,     // Heavy tank (Mammoth).
-    UNIT_MTANK,     // Medium tank (M1).
-    UNIT_LTANK,     // Light tank ('Bradly').
-    UNIT_STANK,     // Stealth tank (Romulan).
-    UNIT_FTANK,     // Flame thrower tank.
-    UNIT_VICE,      // Visceroid
-    UNIT_APC,       // APC.
-    UNIT_MLRS,      // MLRS rocket launcher.
-    UNIT_JEEP,      // 4x4 jeep replacement.
-    UNIT_BUGGY,     // Rat patrol dune buggy type.
-    UNIT_HARVESTER, // Resource gathering vehicle.
-    UNIT_ARTY,      // Artillery unit.
-    UNIT_MSAM,      // Anti-Aircraft vehicle.
-    UNIT_HOVER,     // Hovercraft.
-    UNIT_MHQ,       // Mobile Head Quarters.
-    UNIT_GUNBOAT,   // Gunboat
-    UNIT_MCV,       // Mobile construction vehicle.
-    UNIT_BIKE,      // Nod recon motor-bike.
-    UNIT_TRIC,      // Triceratops
-    UNIT_TREX,      //	Tyranosaurus Rex
-    UNIT_RAPT,      //	Velociraptor
-    UNIT_STEG,      //	Stegasaurus
+    UNIT_HTANK,         // Heavy tank (Mammoth).
+    UNIT_MTANK,         // Medium tank (M1).
+    UNIT_LTANK,         // Light tank ('Bradly').
+    UNIT_STANK,         // Stealth tank (Romulan).
+    UNIT_FTANK,         // Flame thrower tank.
+    UNIT_VICE,          // Visceroid
+    UNIT_APC,           // APC.
+    UNIT_MLRS,          // MLRS rocket launcher.
+    UNIT_JEEP,          // 4x4 jeep replacement.
+    UNIT_BUGGY,         // Rat patrol dune buggy type.
+    UNIT_HARVESTER,     // Resource gathering vehicle.
+    UNIT_ARTY,          // Artillery unit.
+    UNIT_MSAM,          // Anti-Aircraft vehicle.
+    UNIT_HOVER,         // Hovercraft.
+    UNIT_MHQ,           // Mobile Head Quarters.
+    UNIT_GUNBOAT,       // Gunboat
+    UNIT_MCV,           // Mobile construction vehicle.
+    UNIT_BIKE,          // Nod recon motor-bike.
+    UNIT_TRIC,          // Triceratops
+    UNIT_TREX,          //	Tyranosaurus Rex
+    UNIT_RAPT,          //	Velociraptor
+    UNIT_STEG,          //	Stegasaurus
     UNIT_TIBERIUM_CART, // Refinery shuttle.
     UNIT_COUNT,
     UNIT_FIRST = 0
