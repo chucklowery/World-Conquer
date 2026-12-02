@@ -326,16 +326,20 @@ async function playMatch(page,{clickGame,screenshot,logText,playerHouse,canvas,s
 const cadenceMode=process.env.STOCK_SCENARIO_UNLOAD_CADENCE==="1";
 async function unloadCadence(page,logText,screenshot){
   const r=audit.unloadCadence={};
+  // The hook keeps one pending request, applied on the next frame, so wait
+  // for the engine to report each one before sending the next.
   const request=async n=>{
+    const since=(await logText()).length;
     const res=await page.evaluate(n=>typeof Module._Browser_Test_Request==="function"?Module._Browser_Test_Request(n):-1,n);
     if(res!==1)throw Error("Test hook request "+n+" was refused ("+res+"); is --browser-test-hooks passed?");
+    await page.waitForFunction(([m,src])=>new RegExp(src).test(document.getElementById("log").textContent.slice(m)),
+      [since,"\\[browser-event\\] test-request request="+n+" "],{timeout:15000});
   };
   // Ask until a unit of the kind is filled (one that is docking is skipped).
   async function fill(n,unit){
     const since=(await logText()).length;
     for(let tries=0;tries<12;tries++){
       await request(n);
-      await page.waitForTimeout(2000);
       const m=new RegExp("\\[browser-event\\] test-full-load unit="+unit+" id=(-?\\d+)").exec((await logText()).slice(since));
       if(m)return {id:m[1],since};
       await page.waitForTimeout(4000);
