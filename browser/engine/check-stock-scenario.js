@@ -1237,10 +1237,14 @@ async function main(){
       // cadence of a full load is checked under control in stock-scenario.
       const bails=[...text.matchAll(/\[browser-event\] refinery-bail house=(\S+) unit=(\S+) id=-?\d+ steps=(\d+) left=\d+/g)]
         .filter(m=>m[1]!==playerHouse);
+      // A harvester never moves more than one step a bail. It can move none:
+      // one that waited by a busy refinery out of radio contact (unit.cpp
+      // FINDHOME) may have been emptied by a cart, and then docks empty.
       ai.bailSteps={
         cartDouble:bails.filter(m=>m[2]==="TCAR"&&m[3]==="2").length,
         cart:bails.filter(m=>m[2]==="TCAR").length,
-        harvesterMulti:bails.filter(m=>m[2]==="HARV"&&m[3]!=="1").length,
+        harvesterMulti:bails.filter(m=>m[2]==="HARV"&&Number(m[3])>1).length,
+        harvesterEmpty:bails.filter(m=>m[2]==="HARV"&&m[3]==="0").length,
         harvester:bails.filter(m=>m[2]==="HARV").length};
       if(!ai.bailSteps.cartDouble)throw Error("No Crystal Cart bail moved two load steps: "+JSON.stringify(ai.bailSteps));
       if(ai.bailSteps.harvesterMulti)throw Error("A harvester bail moved more than one load step: "+JSON.stringify(ai.bailSteps));
