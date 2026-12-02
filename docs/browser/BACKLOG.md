@@ -4,8 +4,8 @@ The backlog is the milestone checklist in [`docs/ROADMAP.md`](../ROADMAP.md).
 Each unchecked item there is one work package; larger milestones are split
 into sessions under [`docs/milestones/`](../milestones/README.md).
 
-GitHub Issues are disabled for this fork. If they are enabled later, create
-one issue per unchecked roadmap item and link it from the roadmap.
+GitHub Issues are enabled, but the roadmap stays the backlog: open an issue
+for a bug or a question, not for a planned roadmap item.
 
 The earlier BROW-001 to BROW-007 specifications (native baseline, SDL2 smoke,
 Emscripten CMake, link blockers, cooperative lifecycle, local asset import,

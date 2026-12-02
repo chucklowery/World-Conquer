@@ -4,8 +4,13 @@
 follows the [M6 and M7 readiness review](M6-M7-readiness-review.md) of
 2026-12-01. That review stays the design reference (its sections 4.1–4.6
 and 5.1–5.5). This file replaces its status and its order of work
-(sections 1, 3 and 6). It changes no code. Where the two disagree with
-`docs/ROADMAP.md`, the roadmap decides until the owner accepts a change.
+(sections 1, 3 and 6). Where the two disagree with `docs/ROADMAP.md`, the
+roadmap decides.
+
+**Owner decisions (2026-12-02):** keep the Crystal Cart, guard it and record
+it (ADR-0010); start M7a before the playtest; close issue #53; land the
+close-out as one PR. The close-out PR carries out step 3 of section 4 and
+records these decisions in the roadmap.
 
 ## 1. Where things stand
 
@@ -14,9 +19,9 @@ and 5.1–5.5). This file replaces its status and its order of work
 | M0–M4 | Done, with evidence lines | — |
 | M5 | CI and budget gates evidenced. **Player gate not run** (`PLAYTESTS.md` is empty) | Owner: the playtest (section 4, step 2) |
 | HD | 8 of 9 items done (the setting came with M6). Open: frame time with full redraws in three browsers, and the owner's side-by-side sign-off | One measurement; the sign-off can join the playtest |
-| **M6** | **All six items merged (PR #82). The CI gate is green on `vanilla`** (section 2.1), but there is no `Evidence:` line yet | Add the line (draft in section 5). The player gate joins the playtest |
+| **M6** | **All six items merged (PR #82). The CI gate is green on `vanilla`** (section 2.1); the close-out PR adds the `Evidence:` line | The player gate joins the playtest |
 | S1 | Not started | Any time; independent |
-| **M7** | Not started: no `RULES.INI` reader, faction notes, balance harness, new maps or campaign. One unplanned M7-type change has landed: the Crystal Cart (PR #83, section 2.3) | M7a first (section 4) |
+| **M7** | Not started: no `RULES.INI` reader, faction notes, balance harness, new maps or campaign. One unplanned M7-type change has landed: the Crystal Cart (PR #83, section 2.3) | M7a next, approved to start before the playtest (section 4, step 4) |
 
 Since the readiness review:
 
@@ -67,6 +72,10 @@ The failed match shows the pattern. The computer placed 26 structures, 13 of
 them guard towers. It built 34 units and harvested 35,112 credits, but made
 only 3 kills. The 10-minute soak on the same commit is similar: 12 guard
 towers among 21 structures, and no kills.
+
+The first `vanilla` run with the Crystal Cart (`a2ac8cf`) passed on all
+three maps in 14 to 27 minutes, but the pattern held: guard towers were 11
+of 22, 8 of 16 and 12 of 23 structures.
 
 **Likely cause (to confirm).** The stock AI spends up to half its base on
 defence (`DefenseRatio=.5`, `DefenseLimit=25`; `tiberiandawn/rules.cpp:98-99`).
@@ -139,7 +148,8 @@ no `TCAR` art (`Get_Image_Data()`), not by a build macro.
 4. **Its numbers are compiled in** (cost, strength, speed, owners). ADR-0008
    moves exactly these values into `RULES.INI`.
 
-**Owner decision.** Recommended: **keep it, and guard and record it.**
+**Owner decision (2026-12-02): keep it, guard it and record it.** The
+close-out PR does what follows.
 
 - Write ADR-0010: the cart is a deliberate World-Conquer design feature;
   record what it changes and its effect on native builds.
@@ -152,9 +162,15 @@ no `TCAR` art (`Get_Image_Data()`), not by a build macro.
 - Include `TCAR` in the ADR-0008 baseline `RULES.INI`.
 - Update the roadmap's M5 roster, the playtest form and the M7 roster plan.
 
-The other option is to revert PR #83 and bring the cart back as an M7 roster
-item once the harvest economy is measured. That discards tested art and code
-to restore a process step, so it is not recommended.
+The rejected option was to revert PR #83 and bring the cart back as an M7
+roster item once the harvest economy is measured.
+
+The guard is verified locally: native `VanillaTD` builds both without the
+macro (no cart symbols in the binary; `UNIT_COUNT` back to 22, so native
+saves match the builds before PR #83) and with `-DWC_CRYSTAL_CART` defined.
+
+**In play** (the `vanilla` run at `a2ac8cf`): carts made 224 of 863, 84 of
+324 and 224 of 728 of the computer's refinery unloads (26–31%).
 
 ### 2.4 Aircraft names are never checked
 
@@ -162,7 +178,11 @@ to restore a process step, so it is not recommended.
 scanning `bdata`, `udata`, `idata` and `adata.cpp`. Aircraft live in
 `aadata.cpp` (`adata.cpp` holds animations), so they are never scanned.
 `TXT_A10`, `TXT_HELI` and `TXT_TRANS` have no authored names and would show
-generated ones. The franchise pattern also still lacks Apache, Chinook,
+generated ones. `TXT_C17` passes only by accident: it matches the numbered
+civilian family (`^TXT_C\d+$` in `boot-pack.js`), so the cargo plane would
+read **"Civilian"**. The close-out PR authors all four (Strike Jet, Cargo
+Plane, Attack Copter, Transport Copter), scans `aadata.cpp`, and fails the
+test on any type named only by the civilian family. The franchise pattern also still lacks Apache, Chinook,
 Nikoomba and Visceroid, which the readiness review flagged (its section 5.2).
 Fix both before roster phase 1 brings in the delivery plane.
 
@@ -199,16 +219,14 @@ budget job records heap. Add that before M7b.
   build and the Playwright match jobs were not run locally (no Emscripten
   SDK); CI covers them.
 - `vanilla` CI at `a2ac8cf` (first run with the cart):
-  [run 46803522870](https://github.com/chucklowery/World-Conquer/actions/runs/46803522870).
-  Linux, Windows and MinGW passed. The WASM build, `stock-engine`,
-  `save-match`, `input-match`, `settings-match` and `win-match` passed. The
-  three `ai-match` maps, `soak`, the strict skirmish and the Firefox and
-  WebKit runs were still running when this was written.
+  [run 46803522870](https://github.com/chucklowery/World-Conquer/actions/runs/46803522870):
+  every job passed on the first attempt (Linux, Windows and MinGW too). The
+  three `ai-match` maps ended in 14 to 27 minutes.
 
 ## 4. Next steps, in order
 
-1. **Owner, now: decide on the Crystal Cart** (section 2.3). The steps below
-   assume "keep, guard and record".
+1. **Done (2026-12-02): the Crystal Cart decision** (section 2.3): keep,
+   guard and record.
 2. **Owner: one playtest for three gates.** Run the M5 playtest on the
    published site once step 3 has updated the form. Add the M6 questions:
    did any key or click do something unexpected; did the page ever navigate
@@ -216,17 +234,18 @@ budget job records heap. Add that before M7b.
    pause? Do the HD side-by-side sign-off at the same time. One session then
    covers the M5 player gate, the M6 player gate and the HD sign-off, and
    its answers set the order of M7b to M7f.
-3. **Agent: close-out session** (about half a session; branch
-   `claude/m6-close-out`):
+3. **Agent: close-out session.** Done in the close-out PR (branch
+   `claude/admiring-lovelace-vlm3wl`):
    - add the M6 `Evidence:` line (section 5);
    - carry out the Crystal Cart decision from step 1 (ADR-0010,
      `WC_CRYSTAL_CART`, docs);
    - update the playtest form: 11 roster objects and the M6 questions;
    - the naming fixes in section 2.4;
-   - print the soak's heap growth, and add a heap row to the site budget job;
+   - print the soak's heap growth, report the engine's memory at the menu in
+     the site budget job, and print how long each observed match took;
    - fix the docs drift in section 2.5, and close issue #53.
-4. **Agent: M7a, without waiting for the playtest.** This changes the
-   roadmap's order, so the owner must approve it. M7a is infrastructure: the
+4. **Agent: M7a, without waiting for the playtest** (approved 2026-12-02 and
+   recorded in the roadmap). M7a is infrastructure: the
    ADR-0008 reader, the validator, and a baseline `RULES.INI` read from the
    pack only. It does not depend on what testers say, and it is the only way
    to ship the AI fix. Add to its scope:
@@ -255,33 +274,43 @@ budget job records heap. Add that before M7b.
    - **M7d to M7f:** unchanged.
 7. **A playtest after M7f** for the M7 player gate.
 
-## 5. Draft `Evidence:` line for M6 (CI part)
+## 5. The M6 `Evidence:` line (CI part)
 
-Paste under M6 in `docs/ROADMAP.md`, after the existing `Progress:` line:
+Added under M6 in `docs/ROADMAP.md` by the close-out PR:
 
 ```text
 Evidence (CI): 2026-12-01 · `f6edad5e4659d07b68b43040a24171bf6be18219` · [browser CI](https://github.com/chucklowery/World-Conquer/actions/runs/46725960661) (attempt 2; attempt 1 failed only `ai-match (map row 0)`, outside this gate), [Linux](https://github.com/chucklowery/World-Conquer/actions/runs/46725960613), [Windows](https://github.com/chucklowery/World-Conquer/actions/runs/46725960651), [MinGW](https://github.com/chucklowery/World-Conquer/actions/runs/46725960749), [publish](https://github.com/chucklowery/World-Conquer/actions/runs/46780100362), [site budget](https://github.com/chucklowery/World-Conquer/actions/runs/46780805840) · headless Chromium (Playwright 1.56.1); budget in Chromium, Firefox and WebKit · on `vanilla`: `save-match` saved mid-match, reloaded the page, loaded the save and found the same credits and structures; `soak` ran a 10-minute match on Long Valley within the 5% heap budget; `input-match` showed each blocked browser shortcut left the page in place; `settings-match` passed; the M4 budgets pass on the published site (first visit 8.51 MB, time to menu 5.2 / 4.8 / 5.0 s, repeat visit 0 MB and 0.5 / 0.7 / 1.1 s). The player part waits for the next playtest.
 ```
 
-## 6. Session prompts
+## 6. Session prompt for M7a
 
-Close-out session (step 3):
+Start it once the close-out PR is merged:
 
 ```text
 You are working in the GitHub repository chucklowery/World-Conquer, branch
-`vanilla`. Read docs/milestones/AGENT_GUIDE.md, docs/ROADMAP.md,
-docs/milestones/M6-M7-next-steps.md, and ADR-0003 and ADR-0008 in
-docs/browser/DECISIONS.md, completely.
+`vanilla`. Read docs/milestones/AGENT_GUIDE.md, docs/ROADMAP.md (M7),
+docs/milestones/M6-M7-next-steps.md, section 5 of
+docs/milestones/M6-M7-readiness-review.md, and ADR-0003, ADR-0007, ADR-0008
+and ADR-0010 in docs/browser/DECISIONS.md, completely.
 
-Your task is step 3 of section 4 of M6-M7-next-steps.md only. Branch from
-the latest `vanilla` as `claude/m6-close-out` and open a draft PR after the
-first change. For the Crystal Cart, follow the owner's decision in this
-prompt: <keep, guard and record | keep unguarded and record | revert>. Engine
-edits must be guarded and native CI must stay green. Never add EA/Westwood
-data or trademarks. Finish with the AGENT_GUIDE.md section 6 report.
+Your task is session M7a only: implement ADR-0008 (the WC_TYPE_RULES reader
+in browser/engine/type_rules.cpp, writable weapon and warhead tables, the
+pack-only RULES.INI with no default copy written to /game/user, the
+tools/content/rules.js validator and its tests, the baseline
+game/content/rules/RULES.INI with every version 1 key for the roster types
+including [TCAR], the rules-error check in every match job, and the fixture
+pack test), plus the additions in section 4, step 4 of M6-M7-next-steps.md:
+the AI fix through [AI] values (measure ai-match before and after on all
+three maps; every map must end within 25 minutes), the difficulty evidence
+(EASY and HARD measurably differ), and a one-page design note per faction in
+docs/browser/R05_ORIGINAL_FACTIONS.md.
+
+Branch from the latest `vanilla`, open a draft PR after the first working
+change, and keep a session log in docs/browser/M7_SESSION_LOG.md. Engine
+edits must be guarded (WC_TYPE_RULES or __EMSCRIPTEN__) and native CI must
+stay green. Never add EA/Westwood data or trademarks. The gate is the
+ADR-0008 decision 8 checks plus three `vanilla` runs in a row in which every
+ai-match map ends within 30 minutes (read the "Observed:" line, not the job
+time). Finish with the AGENT_GUIDE.md section 6 report and a Progress or
+Evidence line under M7 in the roadmap.
 ```
-
-M7a (step 4): use the template in section 7 of the readiness review with
-`<S>` = M7a, and add: "Scope M7a by section 4, step 4 of
-docs/milestones/M6-M7-next-steps.md, which adds the AI fix, `TCAR` in the
-baseline, and the difficulty evidence."

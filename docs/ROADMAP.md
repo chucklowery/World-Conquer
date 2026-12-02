@@ -45,24 +45,23 @@ four tracks:
 **Rule:** a feature that already exists in the engine is delivered by
 *configuring or feeding the engine*, not by reimplementing it.
 
-## Current state (2026-11-24)
+## Current state (2026-12-02)
 
-- **Done:** M0, M1 and M2 gates evidenced. A full skirmish runs on 100%
-  original placeholder data in the stock engine. The computer player
-  (`USE_RA_AI`) builds, harvests, attacks and wins on three original maps.
-  The play site is **deployed to GitHub Pages** from `vanilla`
-  ([publish run 45262345913](https://github.com/chucklowery/World-Conquer/actions/runs/45262345913),
-  2026-11-23, at `977d4f6`).
-- **Measured:** frame p95 16.7 ms in a match; heap flat at about 100 MB; match
-  start about 2 s after Play. The published site is about 96 MB (pack
-  67 MB raw, 2 MB gzip). Placeholder frames compress well, but the transfer
-  size a visitor actually pays has not been measured.
-- **Weak for a player:** every terrain cell is grass; units and buildings
-  are wireframe placeholders; there is no sound; only headless Chromium is
-  tested; there is no human playtest on record.
-- **Cleaned up (2026-11-24):** the legacy demos, their scripts, content and
-  workflows are removed; the play site ships only engine files.
-- **M3 complete (2026-11-26).** The first live-site measurement is under M4.
+- **Done:** M0 to M4 with evidence; the M5 CI and budget gates; M6's six
+  items, with its CI gate evidenced on `vanilla`; 8 of 9 HD items. A full
+  skirmish runs on 100% original data with final M5 art, HD sprites and
+  sound, in Chromium, Firefox and WebKit, against a computer player that
+  builds, harvests, attacks and wins on three original maps. Skirmish
+  saves, browser-safe input, tab pause and a settings panel work. The play
+  site is published to GitHub Pages from `vanilla` after each green run.
+- **Measured** (live site at `f6edad5`): first visit 8.51 MB (budget 15 MB),
+  time to menu 4.8-5.2 s (budget 8 s), repeat visit 0 MB; a 10-minute
+  match stays within 5% heap growth.
+- **Open:** no outside playtest yet, so the M5 and M6 player gates and the
+  HD sign-off are open. The computer player sometimes turtles and fails to
+  finish an idle opponent within 45 minutes (fix scheduled in M7a). M7 has
+  not started.
+- **Order of work:** [`docs/milestones/M6-M7-next-steps.md`](milestones/M6-M7-next-steps.md).
 
 ## How milestones work
 
@@ -271,7 +270,7 @@ art and features. Track: Platform.
 | Time to menu, 20 Mbps, first visit | ≤ 8 s | 4.7 / 5.4 / 5.0 s |
 | Time to menu, repeat visit | ≤ 2 s | 0.8 / 1.6 / 1.4 s |
 | Match frame time p95 | ≤ 20 ms | 16.7 ms |
-| Heap growth over a 10-minute match | ≤ 5% | flat over 2 minutes |
+| Heap growth over a 10-minute match | ≤ 5% | within 5% (M6 `soak` on `vanilla`, run 46725960661) |
 | Longest main-thread stall after start | ≤ 250 ms | 0 ms |
 
 Current values for the first four rows, Chromium / Firefox / WebKit: live
@@ -311,7 +310,9 @@ UI track (UI-B to UI-E) is delivered inside this milestone. Decisions:
 
 - [x] **Minimum roster in skirmish.** The browser build (`WC_MINIMUM_ROSTER`,
       `browser/engine/roster.cpp`) lets both sides build exactly the roster;
-      native builds keep the stock rules.
+      native builds keep the stock rules. Since PR #83 the roster also has
+      the Crystal Cart, a refinery shuttle ([ADR-0010](browser/DECISIONS.md#adr-0010-the-crystal-cart-a-refinery-shuttle-in-the-browser-build),
+      `WC_CRYSTAL_CART`): eleven objects.
 - [x] **One real theater.** Every temperate template is painted from the
       engine's own land mask (`tools/content/art/terrain.js`, table extracted
       from `cdata.cpp`): grass, animated water, sand, shaded rock, dirt and
@@ -400,7 +401,7 @@ visit 7.52-7.53 MB (M4: 6.27 MB), time to menu 5.5 / 6.1 / 6.2 s
 
 **Exit gate (player):** at least 3 of 3 testers start a match unaided, at
 least 2 of 3 finish a match against the AI, and every tester can name what
-each of the 10 roster objects is for.
+each of the 11 roster objects is for (10 before the Crystal Cart).
 
 ### HD: High-resolution sprites (4–6 sessions; after the M5 CI gate)
 
@@ -451,7 +452,7 @@ from HD sheets (`NAME.HD2`) where the page still shows what their blit left.
 default skirmish in Chromium, Firefox and WebKit, the strict skirmish and
 budget jobs pass, and the owner signs off a side-by-side capture.
 
-### M6: Persistence, controls and settings (2–4 sessions; parallel with M5)
+### M6: Persistence, controls and settings (2–4 sessions; parallel with M5) — CI gate evidenced; player gate open
 
 Track: Platform. It can run alongside M5 because it touches different files.
 Decisions: [ADR-0007](browser/DECISIONS.md#adr-0007-skirmish-saves-through-the-engines-own-save-and-load)
@@ -506,6 +507,8 @@ place.
 
 Progress: 2026-12-01 · `ef697b5` (branch `claude/vibrant-archimedes-hjyfo8`) · [browser CI](https://github.com/chucklowery/World-Conquer/actions/runs/46601298953), [Linux](https://github.com/chucklowery/World-Conquer/actions/runs/46604026683) (at `3420070`, a formatting-only fix), [Windows](https://github.com/chucklowery/World-Conquer/actions/runs/46601323024), [MinGW](https://github.com/chucklowery/World-Conquer/actions/runs/46601326217) · headless Chromium (Playwright 1.56.1) · all 13 browser jobs green, including the new ones: `save-match` (save through the options menu, reload, load from the main menu: same slot, credits and structures, still a skirmish, the computer builds again; a page reporting another build refuses the save), `input-match` (33 shortcut keys, Ctrl+wheel and mouse back/forward prevented; the frame holds while the tab is hidden and the sidebar draws after; options, controls, video, audio, save, load, resign and quit dialogs within the 250 ms stall budget; the leave prompt keeps the page), `settings-match` (right-click orders, scroll speed, a key binding and the game size survive a reload and the engine reads them; the MCV deploys by right click) and `soak` (19 minutes on Long Valley; heap growth within 5%). Local soak with the same engine: 17.8 minutes of match, 0% heap growth (120,061,952 bytes throughout), longest stall 0 ms. The `Evidence:` line follows the first green run on `vanilla`.
 
+Evidence (CI): 2026-12-01 · `f6edad5e4659d07b68b43040a24171bf6be18219` · [browser CI](https://github.com/chucklowery/World-Conquer/actions/runs/46725960661) (attempt 2; attempt 1 failed only `ai-match (map row 0)`, outside this gate), [Linux](https://github.com/chucklowery/World-Conquer/actions/runs/46725960613), [Windows](https://github.com/chucklowery/World-Conquer/actions/runs/46725960651), [MinGW](https://github.com/chucklowery/World-Conquer/actions/runs/46725960749), [publish](https://github.com/chucklowery/World-Conquer/actions/runs/46780100362), [site budget](https://github.com/chucklowery/World-Conquer/actions/runs/46780805840) · headless Chromium (Playwright 1.56.1); budget in Chromium, Firefox and WebKit · on `vanilla`: `save-match` saved mid-match, reloaded the page, loaded the save and found the same credits and structures; `soak` ran a 10-minute match on Long Valley within the 5% heap budget; `input-match` showed each blocked browser shortcut left the page in place; `settings-match` passed; the M4 budgets pass on the published site (first visit 8.51 MB, time to menu 5.2 / 4.8 / 5.0 s, repeat visit 0 MB and 0.5 / 0.7 / 1.1 s). The player part waits for the next playtest.
+
 **Exit gate (player):** testers in the M5 or M7 playtest report no lost input
 and no accidental page navigation.
 
@@ -534,13 +537,22 @@ so [ADR-0008](browser/DECISIONS.md#adr-0008-balance-values-come-from-rulesini-pe
 makes them overridable from `RULES.INI`, including which faction builds
 each type; session M7a implements it first.
 
+Order (owner, 2026-12-02): **M7a starts before the M5 playtest.** It is
+infrastructure (the ADR-0008 reader, validator and baseline `RULES.INI`
+read from the pack only) and does not depend on testers' answers. Its scope
+adds the AI fix (the computer turtles behind guard towers and sometimes
+cannot finish an idle opponent in 45 minutes; `[AI]` values in
+`RULES.INI`), the Crystal Cart in the baseline, and evidence that the
+difficulty levels differ. The playtest then sets the order of M7b to M7f.
+See [`docs/milestones/M6-M7-next-steps.md`](milestones/M6-M7-next-steps.md).
+
 - [ ] **Faction identity.** A one-page design note per faction (strengths,
       weaknesses, signature units) in `docs/browser/R05_ORIGINAL_FACTIONS.md`;
       the rosters and INI match it.
 - [ ] **Roster expansion.** Support units, an anti-armour and an
       anti-infantry option per faction, followed by aircraft and scripted
       water units. The [M7 mobile roster and implementation plan](browser/M7_MOBILE_ROSTER.md)
-      tracks all 47 mobile types and their rollout dependencies.
+      tracks all 48 mobile types (47 from the V4 reference plus the Crystal Cart) and their rollout dependencies.
 - [ ] **AI difficulty.** Easy, normal and hard computer players through
       existing engine settings, offered in the skirmish dialog.
 - [ ] **Balance harness.** An AI-versus-AI CI job (both sides computer) runs
