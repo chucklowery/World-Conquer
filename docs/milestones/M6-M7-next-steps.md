@@ -100,6 +100,19 @@ in the pack, the engine writes a stock copy into `/game/user`, which it
 searches first. So the fix is part of M7a. Do not raise the 45-minute limit
 to hide it.
 
+**A second flake, in the test's MCV deploy.** On this close-out PR,
+`win-match` failed with "The MCV could not be deployed" on Foundry Test
+Range ([job 143214735305](https://github.com/chucklowery/World-Conquer/actions/runs/46808331628/job/143214735305)).
+The MCV started at cell (53,10), near the top-right edge. The four sites
+`deploy-sites.js` chose, (53,15), (48,7), (56,15) and (51,5), were all
+refused, and the MCV reached the first three before it was. The same commit
+passed in the control run ([46808362628](https://github.com/chucklowery/World-Conquer/actions/runs/46808362628)),
+where it started at (31,8) and deployed at its first site. This is the class
+`fcad58f` fixed for Long Valley's edge starts. Its model calls those sites
+clear, so something dynamic blocked them; the run's screenshots will show
+what. The next session that touches `check-stock-scenario.js` (M7a) should
+add this case to `test-deploy-sites.js` once the screenshots show the cause.
+
 ### 2.3 The Crystal Cart (PR #83) is an engine feature with no recorded decision
 
 **What it does.** PR #83 adds a unit type, `UNIT_TIBERIUM_CART` (`TCAR`,
