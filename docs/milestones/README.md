@@ -13,6 +13,8 @@ one PR). UI has six sessions, UI-A to UI-F.
 | [`M1-engine-in-browser.md`](M1-engine-in-browser.md) | M1 as a single-session plan (Phases 0–9) and its exit gate |
 | [`M2-original-data-pack.md`](M2-original-data-pack.md) | M2 as four sessions (M2a: Phases 0–3, M2b: 4–6, M2c: 7–8, M2d: 9–10), with session gates and the exit gate |
 | [`UI-command-interface.md`](UI-command-interface.md) | UI design brief and six sessions (UI-A to UI-F) with gates and prompts; UI-A can start after M1, UI-B onward needs the evidenced M2 exit gate and preceding UI sessions merged. |
+| [`M6-M7-readiness-review.md`](M6-M7-readiness-review.md) | M6 and M7 design reference (2026-12-01): saves, input, settings, balance data, harness, maps and campaign, with proposed sessions |
+| [`M6-M7-next-steps.md`](M6-M7-next-steps.md) | **Current status and order of work** for M6 close-out and M7 (2026-12-02), with session prompts |
 
 ## Order of work
 

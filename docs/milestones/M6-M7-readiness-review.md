@@ -5,6 +5,11 @@ review and a plan only. It changes no code. Where it disagrees with
 `docs/ROADMAP.md`, the roadmap still decides until the owner accepts the
 changes proposed here.
 
+> **Status update (2026-12-02):** M6 is merged, and the Crystal Cart
+> (PR #83) has landed. For the current status and order of work, see
+> [`M6-M7-next-steps.md`](M6-M7-next-steps.md). Sections 4.1–4.6 and
+> 5.1–5.5 below remain the design reference.
+
 ## 1. Verdict
 
 | Milestone | State | Can it start? |
