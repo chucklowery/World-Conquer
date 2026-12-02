@@ -1142,9 +1142,11 @@ async function main(){
     audit.sidebar=sidebar;
     if(sidebar.nonBlackShare<0.25)throw Error("Sidebar did not appear after deploying: "+JSON.stringify(sidebar));
     if(sidebar.cameoSlotsDrawn<2)throw Error("Sidebar shows no buildable cameos: "+JSON.stringify(sidebar));
-    // The hooks must be off unless this test asked for them.
+    // The hooks must be off unless this test asked for them (the win test,
+    // or the controlled unload of STOCK_SCENARIO_UNLOAD_CADENCE).
     const hooksOn=(await logText()).includes("[browser-test] test hooks enabled");
-    if(hooksOn!==winMode)throw Error("Test hooks are "+(hooksOn?"on":"off")+" but STOCK_SCENARIO_WIN is "+(winMode?"set":"not set"));
+    const hooksWanted=winMode||cadenceMode;
+    if(hooksOn!==hooksWanted)throw Error("Test hooks are "+(hooksOn?"on":"off")+" but this test "+(hooksWanted?"needs":"does not use")+" them");
     // M6 soak (STOCK_SCENARIO_SOAK=1): engine memory every 30 s from the
     // start of the match to its end or the end of the observation, whichever
     // comes first. M4 budget: heap growth over a 10-minute match <= 5%.
