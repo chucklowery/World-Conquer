@@ -557,11 +557,13 @@ bool HouseClass::Can_Build(TechnoTypeClass const* type, HousesType house) const
     if (!type || !type->IsBuildable || !((1L << house) & type->Ownable))
         return (false);
 
-    // Legacy data packs have no cart art. Keep it out of their build menus.
-    if (type->What_Am_I() == RTTI_UNITTYPE && static_cast<UnitTypeClass const*>(type)->Type == UNIT_TIBERIUM_CART
+#ifdef WC_CRYSTAL_CART
+    // ADR-0010: a data pack without cart art keeps it out of the build menus.
+    if (type->What_Am_I() == RTTI_UNITTYPE && Is_Crystal_Cart(static_cast<UnitTypeClass const*>(type)->Type)
         && !type->Get_Image_Data()) {
         return false;
     }
+#endif
 
     /*
         **	The computer can always build everthing.
@@ -6553,7 +6555,7 @@ int HouseClass::AI_Unit(void)
         UnitType index;
         for (index = UNIT_FIRST; index < UNIT_COUNT; index++) {
             UnitTypeClass const* utype = &UnitTypeClass::As_Reference(index);
-            if (Can_Build(utype, ActLike) && utype->Type != UNIT_HARVESTER && utype->Type != UNIT_TIBERIUM_CART) {
+            if (Can_Build(utype, ActLike) && utype->Type != UNIT_HARVESTER && !Is_Crystal_Cart(utype->Type)) {
                 // if (utype->PrimaryWeapon != NULL) {
                 if (utype->Primary != WEAPON_NONE) {
                     counter[index] = 20;

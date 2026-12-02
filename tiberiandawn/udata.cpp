@@ -1213,7 +1213,8 @@ static UnitTypeClass const UnitSteg(UNIT_STEG,
                                     MISSION_GUARD // ORDERS:		Default order to give new unit.
 );
 
-// Tiberium cart
+#ifdef WC_CRYSTAL_CART
+// Crystal Cart: World-Conquer's refinery shuttle (ADR-0010).
 static UnitTypeClass const UnitTiberiumCart(UNIT_TIBERIUM_CART,
                                             TXT_TIBERIUM_CART, // NAME:			Text name of this unit type.
                                             "TCAR",            // NAME:			Text name of this unit type.
@@ -1265,6 +1266,7 @@ static UnitTypeClass const UnitTiberiumCart(UNIT_TIBERIUM_CART,
                                             0,               // Turret center offset along body centerline.
                                             MISSION_HARVEST  // ORDERS:		Default order to give new unit.
 );
+#endif
 
 /*
 **	This is the array of pointers to the static data associated with each
@@ -1293,7 +1295,9 @@ UnitTypeClass const* const UnitTypeClass::Pointers[UNIT_COUNT] = {
     &UnitTrex,      // UNIT_TREX
     &UnitRapt,      // UNIT_RAPT
     &UnitSteg,      // UNIT_STEG
-    &UnitTiberiumCart,
+#ifdef WC_CRYSTAL_CART
+    &UnitTiberiumCart, // UNIT_TIBERIUM_CART
+#endif
 };
 
 /***********************************************************************************************
@@ -1854,7 +1858,7 @@ int UnitTypeClass::Repair_Step(void) const
  *=============================================================================================*/
 int UnitTypeClass::Max_Pips(void) const
 {
-    if (Type == UNIT_HARVESTER || Type == UNIT_TIBERIUM_CART) {
+    if (Type == UNIT_HARVESTER || Is_Crystal_Cart(Type)) {
         return (FULL_LOAD_CREDITS / 100);
     }
 

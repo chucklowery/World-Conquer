@@ -1004,32 +1004,48 @@ typedef enum InfantryType : signed char
 typedef enum UnitType : signed char
 {
     UNIT_NONE = -1,
-    UNIT_HTANK,         // Heavy tank (Mammoth).
-    UNIT_MTANK,         // Medium tank (M1).
-    UNIT_LTANK,         // Light tank ('Bradly').
-    UNIT_STANK,         // Stealth tank (Romulan).
-    UNIT_FTANK,         // Flame thrower tank.
-    UNIT_VICE,          // Visceroid
-    UNIT_APC,           // APC.
-    UNIT_MLRS,          // MLRS rocket launcher.
-    UNIT_JEEP,          // 4x4 jeep replacement.
-    UNIT_BUGGY,         // Rat patrol dune buggy type.
-    UNIT_HARVESTER,     // Resource gathering vehicle.
-    UNIT_ARTY,          // Artillery unit.
-    UNIT_MSAM,          // Anti-Aircraft vehicle.
-    UNIT_HOVER,         // Hovercraft.
-    UNIT_MHQ,           // Mobile Head Quarters.
-    UNIT_GUNBOAT,       // Gunboat
-    UNIT_MCV,           // Mobile construction vehicle.
-    UNIT_BIKE,          // Nod recon motor-bike.
-    UNIT_TRIC,          // Triceratops
-    UNIT_TREX,          //	Tyranosaurus Rex
-    UNIT_RAPT,          //	Velociraptor
-    UNIT_STEG,          //	Stegasaurus
-    UNIT_TIBERIUM_CART, // Refinery shuttle.
+    UNIT_HTANK,     // Heavy tank (Mammoth).
+    UNIT_MTANK,     // Medium tank (M1).
+    UNIT_LTANK,     // Light tank ('Bradly').
+    UNIT_STANK,     // Stealth tank (Romulan).
+    UNIT_FTANK,     // Flame thrower tank.
+    UNIT_VICE,      // Visceroid
+    UNIT_APC,       // APC.
+    UNIT_MLRS,      // MLRS rocket launcher.
+    UNIT_JEEP,      // 4x4 jeep replacement.
+    UNIT_BUGGY,     // Rat patrol dune buggy type.
+    UNIT_HARVESTER, // Resource gathering vehicle.
+    UNIT_ARTY,      // Artillery unit.
+    UNIT_MSAM,      // Anti-Aircraft vehicle.
+    UNIT_HOVER,     // Hovercraft.
+    UNIT_MHQ,       // Mobile Head Quarters.
+    UNIT_GUNBOAT,   // Gunboat
+    UNIT_MCV,       // Mobile construction vehicle.
+    UNIT_BIKE,      // Nod recon motor-bike.
+    UNIT_TRIC,      // Triceratops
+    UNIT_TREX,      //	Tyranosaurus Rex
+    UNIT_RAPT,      //	Velociraptor
+    UNIT_STEG,      //	Stegasaurus
+#ifdef WC_CRYSTAL_CART
+    UNIT_TIBERIUM_CART, // Refinery shuttle (World-Conquer, ADR-0010).
+#endif
     UNIT_COUNT,
     UNIT_FIRST = 0
 } UnitType;
+
+/*
+**	World-Conquer's Crystal Cart (ADR-0010) exists only in builds that define
+**	WC_CRYSTAL_CART. Elsewhere this is always false, so the stock code runs.
+*/
+inline bool Is_Crystal_Cart(UnitType type)
+{
+#ifdef WC_CRYSTAL_CART
+    return type == UNIT_TIBERIUM_CART;
+#else
+    (void)type;
+    return false;
+#endif
+}
 
 // inline UnitType operator++(UnitType &, int);
 

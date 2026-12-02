@@ -3013,7 +3013,7 @@ static bool should_exclude_from_selection(ObjectClass* obj)
         return false;
 
     const auto* unit = static_cast<const UnitClass*>(obj);
-    return unit->Class->IsToHarvest || *unit == UNIT_MCV || *unit == UNIT_TIBERIUM_CART;
+    return unit->Class->IsToHarvest || *unit == UNIT_MCV || Is_Crystal_Cart(unit->Class->Type);
 }
 
 void DisplayClass::Select_These(COORDINATE coord1, COORDINATE coord2, bool additive)

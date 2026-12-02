@@ -168,9 +168,12 @@ public:
     virtual int Mission_Unload(void);
     virtual int Mission_Guard(void);
     virtual int Mission_Harvest(void);
+#ifdef WC_CRYSTAL_CART
+    // ADR-0010: the Crystal Cart's rendezvous with a harvester (unit.cpp).
     UnitClass* Cart_Harvester() const;
     bool Cart_Is_Alongside(UnitClass const& harvester) const;
     bool Cart_Collect_Tiberium();
+#endif
     virtual int Mission_Hunt(void);
     virtual int Mission_Enter(void);
     virtual int Mission_Move(void);

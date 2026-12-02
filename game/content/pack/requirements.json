@@ -1760,8 +1760,8 @@
   "format": "SHP",
   "requiredFor": "optional",
   "referencedAt": [
-   "tiberiandawn/udata.cpp:1217",
-   "tiberiandawn/unit.cpp:2171"
+   "tiberiandawn/udata.cpp:1218",
+   "tiberiandawn/unit.cpp:2177"
   ],
   "contract": {
    "size": "32x32",
@@ -1777,7 +1777,7 @@
   "format": "SHP",
   "requiredFor": "optional",
   "referencedAt": [
-   "tiberiandawn/udata.cpp:1571-1576"
+   "tiberiandawn/udata.cpp:1575-1580"
   ],
   "contract": {
    "size": "64x48",
@@ -1793,7 +1793,7 @@
   "format": "SHP",
   "requiredFor": "optional",
   "referencedAt": [
-   "tiberiandawn/udata.cpp:1571-1576"
+   "tiberiandawn/udata.cpp:1575-1580"
   ],
   "contract": {
    "size": "32x24",

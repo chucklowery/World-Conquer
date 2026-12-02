@@ -663,3 +663,64 @@ browser build that no earlier test reached:
   not to Controls; the options menu closes after the resign question;
   Tab toggles the sidebar (`sidebar.cpp:873`).
 - Changing a setting during a match needs a reload (save first).
+
+## ADR-0010: The Crystal Cart, a refinery shuttle in the browser build
+**Status:** Accepted on 2026-12-02. The owner chose to keep the cart (merged
+in PR #83 without a decision record), to guard it and to record it here, as
+proposed in `docs/milestones/M6-M7-next-steps.md` section 2.3. ADR-0003
+stands; this is a case-by-case exception to its "engine changes only for the
+platform or a data format" rule, made by the owner.
+
+### Context
+- PR #83 added a new unit type, `UNIT_TIBERIUM_CART` (`TCAR`, "Crystal
+  Cart"), and its behaviour to the engine: each new refinery delivers a free
+  cart with its harvester; a cart drives alongside a harvester that is at
+  least 75% full, matches its speed, takes its load and unloads at the
+  refinery like a harvester; players can build more at the Vehicle Factory
+  (800 credits, needs a refinery). In skirmish the AI never builds carts
+  (`AI_Unit` skips them) but receives the free ones.
+- It was switched off only at run time, where the data pack has no `TCAR`
+  art. The enum entry applied to every build, so in native builds
+  `UNIT_COUNT` grew, which resizes `HouseClass` (`house.h`: `UnitTotals`,
+  `DestroyedUnits`, `UQuantity`) and changes `SAVEGAME_VERSION`
+  (`saveload.cpp`): native saves from earlier builds were refused. Agent
+  guide rule 4 asks for engine-behaviour changes behind a narrowly named
+  macro, and the roadmap's definition of done for engine changes guarded so
+  native builds keep stock behaviour.
+- It is a design feature, not a platform or data-format need, and it
+  changes the economy of both sides before the M7 balance harness exists.
+
+### Decision
+1. **Keep the cart** as a World-Conquer design feature of the browser build.
+2. **Guard it with `WC_CRYSTAL_CART`**, set only for the Emscripten target in
+   `tiberiandawn/CMakeLists.txt`, beside `WC_MINIMUM_ROSTER`. Under the
+   macro: the enum entry, the type object and its `Pointers` entry
+   (`udata.cpp`), the roster entry (`roster.cpp`), the cart methods
+   (`unit.h`, `unit.cpp`), and every block that exists only for the cart.
+   Conditions that also cover the harvester use
+   `Is_Crystal_Cart(UnitType)` (`defines.h`), which is always false without
+   the macro. Native and Remastered builds keep the stock unit table, save
+   format and behaviour.
+3. **The art check stays.** Under the macro, a data pack without `TCAR` art
+   still neither builds nor delivers carts.
+4. **Its values move to data with M7a.** Cost, strength, speed, owner and
+   the rest are compiled in today (`udata.cpp`). The ADR-0008 baseline
+   `RULES.INI` includes `[TCAR]`, so balance passes tune it like any other
+   type. The behavioural constants (rendezvous at 75% of a load, two steps
+   moved per transfer) stay in C++ until a balance pass needs them; adding
+   them is an ADR-0008 addendum.
+5. **It counts as roster.** Docs, the onboarding text and the playtest form
+   list it with the M5 roster (eleven objects).
+
+### Consequences
+- The browser and native builds differ by one unit type, as they already
+  differ in roster.
+- The browser save format already included the type (ADR-0007's save ID
+  refuses saves from other builds), so guarding it changes nothing for
+  browser saves.
+- `check-stock-scenario.js` requires the refinery to deliver both a
+  harvester and a cart (`[browser-event] refinery-delivery`), so a build
+  without the macro fails the browser jobs rather than silently dropping the
+  cart.
+- The harvest economy changed before any measurement. The M7 balance harness
+  covers it; until then, record any observation in the faction notes.
