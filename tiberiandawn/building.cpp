@@ -2951,6 +2951,11 @@ void BuildingClass::Grand_Opening(bool captured)
             if (unit
                 && (unit->Unlimbo(Cell_Coord(exit), DIR_SW)
                     || unit->Unlimbo(Cell_Coord(Nearby_Location(unit)), DIR_SW))) {
+#ifdef __EMSCRIPTEN__
+                std::printf(
+                    "[browser-event] refinery-delivery house=%s unit=%s\n", House->Class->IniName, unit_type.IniName);
+                std::fflush(stdout);
+#endif
                 continue;
             }
 
@@ -4563,8 +4568,10 @@ int BuildingClass::Mission_Harvest(void)
 #ifdef __EMSCRIPTEN__
                     const int stored = House->Tiberium - beforeUnload;
                     if (stored > 0) {
-                        std::printf(
-                            "[browser-event] harvest-unload house=%s value=%d\n", House->Class->IniName, stored);
+                        std::printf("[browser-event] harvest-unload house=%s value=%d unit=%s\n",
+                                    House->Class->IniName,
+                                    stored,
+                                    techno->Class_Of().IniName);
                         std::fflush(stdout);
                     }
 #endif

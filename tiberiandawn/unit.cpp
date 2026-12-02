@@ -700,6 +700,13 @@ RadioMessageType UnitClass::Receive_Message(RadioClass* from, RadioMessageType m
     **	activity with this object. Basically, ... run away! Run away!
     */
     case RADIO_RUN_AWAY:
+        if (*this == UNIT_TIBERIUM_CART && In_Radio_Contact() && from == Contact_With_Whom()
+            && (Mission == MISSION_ENTER || Mission == MISSION_SLEEP)) {
+            const RadioMessageType response = DriveClass::Receive_Message(from, message, param);
+            ArchiveTarget = TARGET_NONE;
+            Assign_Mission(MISSION_HARVEST);
+            return response;
+        }
         if (Class->IsToHarvest && In_Radio_Contact() && Mission == MISSION_ENTER) {
             TechnoClass* contact = Contact_With_Whom();
             if (contact->What_Am_I() == RTTI_BUILDING && *((BuildingClass*)contact) == STRUCT_REFINERY) {
@@ -2801,10 +2808,8 @@ bool UnitClass::Cart_Collect_Tiberium()
             }
         }
         harvester = Cart_Harvester();
-        if (!harvester) {
-            Assign_Destination(TARGET_NONE);
+        if (!harvester)
             return true;
-        }
     }
 
     const bool alongside = Cart_Is_Alongside(*harvester);
@@ -2886,9 +2891,11 @@ int UnitClass::Mission_Harvest(void)
     **	allows combat units to act "brain dead".
     */
     if (*this == UNIT_TIBERIUM_CART && Status == LOOKING) {
+        const bool had_rendezvous = As_Unit(ArchiveTarget) != nullptr;
         if (!Cart_Collect_Tiberium()) {
             ArchiveTarget = TARGET_NONE;
-            Assign_Destination(TARGET_NONE);
+            if (had_rendezvous)
+                Assign_Destination(TARGET_NONE);
             Status = FINDHOME;
         }
         return 3;

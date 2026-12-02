@@ -3009,7 +3009,11 @@ CELL DisplayClass::Calculated_Cell(SourceType dir, HousesType house)
  *=============================================================================================*/
 static bool should_exclude_from_selection(ObjectClass* obj)
 {
-    return (obj->What_Am_I() == RTTI_UNIT) && (((UnitClass*)obj)->Class->IsToHarvest || *((UnitClass*)obj) == UNIT_MCV);
+    if (obj->What_Am_I() != RTTI_UNIT)
+        return false;
+
+    const auto* unit = static_cast<const UnitClass*>(obj);
+    return unit->Class->IsToHarvest || *unit == UNIT_MCV || *unit == UNIT_TIBERIUM_CART;
 }
 
 void DisplayClass::Select_These(COORDINATE coord1, COORDINATE coord2, bool additive)

@@ -6553,7 +6553,7 @@ int HouseClass::AI_Unit(void)
         UnitType index;
         for (index = UNIT_FIRST; index < UNIT_COUNT; index++) {
             UnitTypeClass const* utype = &UnitTypeClass::As_Reference(index);
-            if (Can_Build(utype, ActLike) && utype->Type != UNIT_HARVESTER) {
+            if (Can_Build(utype, ActLike) && utype->Type != UNIT_HARVESTER && utype->Type != UNIT_TIBERIUM_CART) {
                 // if (utype->PrimaryWeapon != NULL) {
                 if (utype->Primary != WEAPON_NONE) {
                     counter[index] = 20;

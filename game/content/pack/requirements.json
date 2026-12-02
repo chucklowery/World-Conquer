@@ -1754,6 +1754,52 @@
     "sharedFilenameWith": []
    }
   },
+ {
+  "name": "TCAR.SHP",
+  "container": "CONQUER.MIX",
+  "format": "SHP",
+  "requiredFor": "optional",
+  "referencedAt": [
+   "tiberiandawn/udata.cpp:1217",
+   "tiberiandawn/unit.cpp:2171"
+  ],
+  "contract": {
+   "size": "32x32",
+   "source": "tools/content/art/build.js",
+   "frameCount": 96,
+   "minFrames": 96,
+   "minFramesEvidence": "32 facing frames for each of the three cargo levels; highest frame 95"
+  }
+ },
+ {
+  "name": "TCARICNH.SHP",
+  "container": "CONQUER.MIX",
+  "format": "SHP",
+  "requiredFor": "optional",
+  "referencedAt": [
+   "tiberiandawn/udata.cpp:1571-1576"
+  ],
+  "contract": {
+   "size": "64x48",
+   "source": "tools/content/art/build.js",
+   "frameCount": 1,
+   "minFrames": 1,
+   "minFramesEvidence": "one high-resolution production cameo"
+  }
+ },
+ {
+  "name": "TCARICON.SHP",
+  "container": "CONQUER.MIX",
+  "format": "SHP",
+  "requiredFor": "optional",
+  "referencedAt": [
+   "tiberiandawn/udata.cpp:1571-1576"
+  ],
+  "contract": {
+   "size": "32x24",
+   "source": "optional low-resolution cameo"
+  }
+ },
   {
    "name": "HARV.SHP",
    "container": "loose",

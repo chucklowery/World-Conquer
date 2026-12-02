@@ -232,7 +232,11 @@ async function playMatch(page,{clickGame,screenshot,logText,playerHouse,canvas,s
   await buildStructure("NUKE",STEP_MS);
   const harvestSince=(await logText()).length;
   const creditsBeforeHarvest=await credits();
-  await buildStructure("PROC",STEP_MS);             // the refinery brings a harvester
+  await buildStructure("PROC",STEP_MS);
+  for(const unit of ["HARV","TCAR"]){
+    if(!await waitEvent("\\[browser-event\\] refinery-delivery house="+playerHouse+" unit="+unit,STEP_MS,harvestSince))
+      throw Error("The refinery did not deliver "+unit);
+  }
   if(stopAfterRefinery)return;
   // Reserve the factory's 3x3 footprint early and let the harvester work
   // while the factory builds. The refinery unlocks it as soon as it is placed.
@@ -1178,12 +1182,17 @@ async function main(){
     for(const line of lines)parse(line);
     // Per-house activity, from the guarded engine events.
     audit.houses={};
-    const house=h=>audit.houses[h]||(audit.houses[h]={placed:[],produced:{},harvestUnloads:0,harvested:0,killed:0,kills:0,deployed:0});
+    const house=h=>audit.houses[h]||(audit.houses[h]={placed:[],produced:{},harvestUnloads:0,harvested:0,unloadsByUnit:{},killed:0,kills:0,deployed:0});
     for(const line of lines){
       let m;
       if((m=line.match(/\[browser-event\] placed name=(\S+) house=(\S+)/)))house(m[2]).placed.push(m[1]);
       else if((m=line.match(/\[browser-event\] produced name=(\S+) house=(\S+)/))){const p=house(m[2]).produced;p[m[1]]=(p[m[1]]||0)+1;}
-      else if((m=line.match(/\[browser-event\] harvest-unload house=(\S+) value=(\d+)/))){house(m[1]).harvestUnloads++;house(m[1]).harvested+=Number(m[2]);}
+      else if((m=line.match(/\[browser-event\] harvest-unload house=(\S+) value=(\d+)(?: unit=(\S+))?/))){
+        const h=house(m[1]);
+        h.harvestUnloads++;
+        h.harvested+=Number(m[2]);
+        if(m[3])h.unloadsByUnit[m[3]]=(h.unloadsByUnit[m[3]]||0)+1;
+      }
       else if((m=line.match(/\[browser-event\] killed name=\S+ house=(\S+) by=(\S+)/))){house(m[1]).killed++;if(m[2]!=="none")house(m[2]).kills++;}
       else if((m=line.match(/\[browser-event\] deployed name=\S+ into=\S+ house=(\S+)/)))house(m[1]).deployed++;
     }
