@@ -40,11 +40,53 @@ function outline(p){
 function circle(p,cx,cy,r,c){for(let a=0;a<64;a++){const t=a/64*Math.PI*2;set(p,cx+Math.cos(t)*r,cy+Math.sin(t)*r*0.85,c);}}
 
 // ---- designs (hotspot hx,hy is the point that counts) ----
+// The ordinary pointer: the traditional desktop arrow, a white arrowhead
+// with a short tail angled down and right, outlined in black, tip on the
+// hotspot (0,0). Drawn pixel by pixel ('B' outline, 'W' fill): the cursor is
+// presented from this 1x frame. (Owner playtest, 2026-12-02: the earlier
+// wedge with a separate stick did not read as a cursor.)
+const ARROW=[
+  "B...........",
+  "BB..........",
+  "BWB.........",
+  "BWWB........",
+  "BWWWB.......",
+  "BWWWWB......",
+  "BWWWWWB.....",
+  "BWWWWWWB....",
+  "BWWWWWWWB...",
+  "BWWWWWWWWB..",
+  "BWWWWWWWWWB.",
+  "BWWWWWWBBBBB",
+  "BWWWBWWB....",
+  "BWWBBWWB....",
+  "BWB..BWWB...",
+  "BB...BWWB...",
+  "B.....BWWB..",
+  "......BWWB..",
+  ".......BB...",
+];
+// The small arrow the engine shows over the radar map.
+const ARROW_SMALL=[
+  "B.......",
+  "BB......",
+  "BWB.....",
+  "BWWB....",
+  "BWWWB...",
+  "BWWWWB..",
+  "BWWWWWB.",
+  "BWWBWBBB",
+  "BWBBWB..",
+  "BB..BWB.",
+  "B...BWB.",
+  ".....B..",
+];
 function arrow(small){
-  const p=canvas(),s=small?0.6:1;
-  for(let y=0;y<Math.round(14*s);y++)for(let x=0;x<=Math.round(y*0.6);x++)set(p,1+x,1+y,x===0||x===Math.round(y*0.6)||y===Math.round(14*s)-1?WHITE:STEEL);
-  line(p,1+5*s,1+12*s,1+9*s,1+19*s,WHITE);
-  return outline(p);
+  const p=canvas();
+  (small?ARROW_SMALL:ARROW).forEach((row,y)=>[...row].forEach((m,x)=>{
+    if(m!==".")set(p,x,y,m==="W"?WHITE:BLACK);
+  }));
+  return p;
 }
 function chevron(dir,blocked){
   const p=canvas();const [hx,hy]=TABLE[dir.replace("NO_","")].slice(3);
