@@ -2338,11 +2338,11 @@ void UnitClass::Draw_It(int x, int y, WindowNumberType window)
     }
 
 #ifdef WC_CRYSTAL_CART
-    // ADR-0010: draw the transfer hose while a cart unloads a harvester.
+    // ADR-0010: draw the transfer hose to the harvester being emptied.
     if (!is_hidden && Is_Crystal_Cart(Class->Type) && Mission == MISSION_HARVEST) {
-        UnitClass* harvester = Cart_Harvester();
+        UnitClass* harvester = Cart_Source();
         int hx, hy;
-        if (harvester && harvester->Visual_Character() != VISUAL_HIDDEN && Cart_Is_Near(*harvester)
+        if (harvester && harvester->Visual_Character() != VISUAL_HIDDEN
             && Map.Coord_To_Pixel(harvester->Coord, hx, hy)) {
             GraphicViewPortClass view(LogicPage->Get_Graphic_Buffer(),
                                       WindowList[window][WINDOWX] + LogicPage->Get_XPos(),
@@ -2358,7 +2358,7 @@ void UnitClass::Draw_It(int x, int y, WindowNumberType window)
             view.Draw_Line(source_x, source_y, end_x, end_y, GREY);
             view.Draw_Line(source_x + 1, source_y, end_x + 1, end_y, WHITE);
             const int phase = Frame % 6;
-            if ((harvester->Tiberium || Tiberium) && phase < 4) {
+            if (phase < 4) {
                 const int particle_y = end_y + phase;
                 view.Draw_Line(end_x, particle_y, end_x + 1, particle_y, LTBLUE);
             }
@@ -2820,6 +2820,27 @@ bool UnitClass::Cart_Is_Alongside(UnitClass const& harvester) const
     return (side == 2 || side == 6) && Dir_Facing(PrimaryFacing.Current()) == heading;
 }
 
+// The harvester crystal passes from right now: the followed one if it is
+// next to the cart and carries some, else any other harvester that is. The
+// transfer and the hose drawing both use it, so the hose always runs to the
+// harvester being emptied.
+UnitClass* UnitClass::Cart_Source() const
+{
+    // Crystal passes only while the cart is out collecting: Mission_Harvest
+    // status 0 (LOOKING, the first entry of its local enum), not full.
+    if (Mission != MISSION_HARVEST || Status != 0 || Tiberium >= UnitTypeClass::STEP_COUNT)
+        return nullptr;
+    UnitClass* harvester = Cart_Harvester();
+    if (harvester && harvester->Tiberium && Cart_Is_Near(*harvester))
+        return harvester;
+    for (int i = 0; i < Units.Count(); ++i) {
+        UnitClass* candidate = Units.Ptr(i);
+        if (Cart_Can_Follow(candidate) && candidate->Tiberium && Cart_Is_Near(*candidate))
+            return candidate;
+    }
+    return nullptr;
+}
+
 bool UnitClass::Cart_Collect_Tiberium()
 {
     constexpr int capacity = UnitTypeClass::STEP_COUNT;
@@ -2835,12 +2856,7 @@ bool UnitClass::Cart_Collect_Tiberium()
     }
 
     // Take crystal from the followed harvester, or from any other next to it.
-    UnitClass* source = harvester && harvester->Tiberium && Cart_Is_Near(*harvester) ? harvester : nullptr;
-    for (int i = 0; i < Units.Count() && !source; ++i) {
-        UnitClass* candidate = Units.Ptr(i);
-        if (Cart_Can_Follow(candidate) && candidate->Tiberium && Cart_Is_Near(*candidate))
-            source = candidate;
-    }
+    UnitClass* source = Cart_Source();
     if (source) {
         const int amount = MIN(2, MIN(capacity - Tiberium, static_cast<int>(source->Tiberium)));
         source->Tiberium -= amount;

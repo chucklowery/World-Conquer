@@ -174,6 +174,7 @@ public:
     UnitClass* Cart_Harvester() const;
     UnitClass* Cart_Pick_Harvester() const;
     bool Cart_Is_Near(UnitClass const& harvester) const;
+    UnitClass* Cart_Source() const;
     bool Cart_Is_Alongside(UnitClass const& harvester) const;
     bool Cart_Collect_Tiberium();
 #endif

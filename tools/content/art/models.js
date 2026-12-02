@@ -776,11 +776,15 @@ function disk(c,normal,r,thick,mat,sides=12,extra={}){
 
 // ----- comms centre and walls (owner playtest, 2026-12-02) -----
 // Comms centre (HQ, 2x2; the building that switches the radar on): a low
-// operations block across the south half, and a radar tower on the north
-// side whose antenna turns a full circle over the idle loop (bdata.cpp:3800,
-// 16 frames). sweep = 0..1 is the antenna's turn; blink lights the aerial.
+// operations block across the south half, and a radar tower whose antenna
+// turns a full circle over the idle loop (bdata.cpp:3800, 16 frames). The
+// engine's foundation (ComList, bdata.cpp:132) occupies the north-west,
+// south-west and south-east cells; the north-east cell is overlap only, so
+// units pass through it. The tower stands in the north-west cell and the
+// north-east corner is left as bare pad. sweep = 0..1 is the antenna's
+// turn; blink lights the aerial.
 function commsCenter({sweep=0,blink=0}={}){
-  const tx=6,ty=-5,a=sweep*Math.PI*2;
+  const tx=-11,ty=-5,a=sweep*Math.PI*2;
   // The dish faces outward along the sweep, tilted up towards the sky.
   const face=[Math.sin(a),-Math.cos(a),0.7];
   const fl=Math.hypot(...face),f=face.map(v=>v/fl);
@@ -807,18 +811,16 @@ function commsCenter({sweep=0,blink=0}={}){
     disk([0,1,2].map(k=>dishC[k]+f[k]*0.55),f,5.0,0.3,M.concrete),
     cyl(hub,0.9,12.2,13.6,M.steelDk),
     sphere([0,1,2].map(k=>dishC[k]+f[k]*3.6),0.9,M.house),
-    // Whip aerial with a warning light on the west side.
-    cyl([-14,-9,0],0.6,1,14.5,M.steelDk),
-    sphere([-14,-9,14.9],1.1+0.3*(blink%2),blink%2?M.light:M.lightOff),
+    // Whip aerial with a warning light on the operations roof.
+    cyl([19,4,0],0.6,8,17,M.steelDk),
+    sphere([19,4,17.4],1.1+0.3*(blink%2),blink%2?M.light:M.lightOff),
     ...D([
-      ...ladder(tx,ty+6,1,6),
+      ...ladder(tx+3,ty+6,1,6),
       ...vent(6,7,8),...vent(13,7,8),...vent(18,12,8),
       ...windows(-20,20,20,3,5.5,9),
       box([-21,2,7.4],[21,2.6,8],M.steelDk),
       // Feed struts from the rim to the receiver.
       ...[0,1,2].map(k=>{const t=k/3*Math.PI*2;return sphere([0,1,2].map(i=>dishC[i]+f[i]*1.8),0.35,M.steelDk);}),
-      // Cable run from the tower to the control room.
-      box([-2,ty+4,5.2],[tx-6,ty+5,6],M.steelDk),
     ]),
   ];
 }
