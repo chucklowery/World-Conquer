@@ -29,6 +29,10 @@
 //     the next frame, logs how many there are and how many are on screen, so
 //     the test can box-select them. They start around the MCV's spawn cell,
 //     which the test may have driven away from before deploying.
+//   request 4 ("full loads"): every harvester and Crystal Cart of the player
+//     that is out harvesting and not docking gets a full load (28 steps), so
+//     each drives home and unloads it; the test counts the refinery's bails
+//     (ADR-0010: a cart takes 20, a harvester 28). Logs each unit filled.
 //
 // The test then destroys the last building with real units and real input,
 // so the engine's own defeat check, win screen and restart all run.
@@ -44,7 +48,7 @@
 
 namespace {
 bool enabled = false;
-int pending = 0;          // 0 none, 1 reduce, 2 show, 3 units
+int pending = 0; // 0 none, 1 reduce, 2 show, 3 units, 4 full loads
 bool reportNextFrame = false;
 bool reportUnitsNextFrame = false;
 BuildingClass* target = nullptr;
@@ -187,7 +191,7 @@ int Player_Units(FootClass** out, int max)
 
 extern "C" EMSCRIPTEN_KEEPALIVE int Browser_Test_Request(int request)
 {
-    if (!enabled || request < 1 || request > 3)
+    if (!enabled || request < 1 || request > 4)
         return 0;
     pending = request;
     return 1;
@@ -262,6 +266,24 @@ void Browser_Test_Hooks_Frame()
             Map.Flag_To_Redraw(true);
         }
         reportUnitsNextFrame = true;
+    } else if (request == 4) {
+        int filled = 0;
+        for (int i = 0; i < Units.Count(); i++) {
+            UnitClass* u = Units.Ptr(i);
+            if (!u->IsActive || u->IsInLimbo || u->House != PlayerPtr || u->Mission != MISSION_HARVEST
+                || u->In_Radio_Contact()) {
+                continue;
+            }
+            if (*u != UNIT_HARVESTER && !Is_Crystal_Cart(u->Class->Type)) {
+                continue;
+            }
+            u->Tiberium = UnitTypeClass::STEP_COUNT;
+            u->Mark(MARK_CHANGE);
+            printf("[browser-event] test-full-load unit=%s id=%d\n", u->Class->IniName, (int)u->As_Target());
+            filled++;
+        }
+        printf("[browser-event] test-full-loads filled=%d\n", filled);
+        fflush(stdout);
     }
 }
 #endif

@@ -4578,10 +4578,29 @@ int BuildingClass::Mission_Harvest(void)
                                         && (static_cast<UnitClass*>(techno)->Tiberium % 7 == 0
                                             || static_cast<UnitClass*>(techno)->Tiberium % 7 == 3);
 #endif
+#ifdef __EMSCRIPTEN__
+                // Raw load steps before this bail, for the test log below.
+                const int steps_before =
+                    techno->What_Am_I() == RTTI_UNIT ? (int)static_cast<UnitClass*>(techno)->Tiberium : -1;
+#endif
                 int bail = techno->Offload_Tiberium_Bail();
 #ifdef WC_CRYSTAL_CART
                 if (cart_bonus && techno->Tiberium_Load()) {
                     bail += techno->Offload_Tiberium_Bail();
+                }
+#endif
+#ifdef __EMSCRIPTEN__
+                // Test log: every bail with the load steps it moved, before
+                // silo storage caps what reaches the house (Harvested).
+                if (steps_before >= 0) {
+                    const int steps_left = static_cast<UnitClass*>(techno)->Tiberium;
+                    std::printf("[browser-event] refinery-bail house=%s unit=%s id=%d steps=%d left=%d\n",
+                                House->Class->IniName,
+                                techno->Class_Of().IniName,
+                                (int)techno->As_Target(),
+                                steps_before - steps_left,
+                                steps_left);
+                    std::fflush(stdout);
                 }
 #endif
 
