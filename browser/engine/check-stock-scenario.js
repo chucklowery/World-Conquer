@@ -1096,9 +1096,17 @@ async function main(){
     // computer players do (STOCK_SCENARIO_OBSERVE_MINUTES, default off).
     const observe=Number(process.env.STOCK_SCENARIO_OBSERVE_MINUTES||0);
     const ended=()=>page.evaluate(()=>/\[browser-event\] match-end result=(\w+)/.exec(document.getElementById("log").textContent));
+    const observeStart=Date.now();
     for(let m=1;m<=observe&&!(await ended());m++){
       for(let s=0;s<12&&!(await ended());s++)await page.waitForTimeout(5000);
       if(!(await ended())&&(m%5===0||m===observe))await screenshot("observe-"+m+"m");
+    }
+    if(observe){
+      // How long the unattended match took (polled every 5 s); M7a's gate and
+      // the balance harness read this rather than the job's wall time.
+      const e=await ended();
+      audit.observed={minutes:Math.round((Date.now()-observeStart)/6000)/10,ended:!!e,result:e?e[1]:null};
+      console.log("Observed: "+(e?"match ended ("+e[1]+") after ":"no match end within ")+audit.observed.minutes+" minutes");
     }
     if(soak){
       clearInterval(soakTimer);
@@ -1110,6 +1118,10 @@ async function main(){
       audit.soak={matchMinutes:Math.round(minutes*10)/10,samples:soakSamples,heapGrowth:growth,
         jsHeapGrowth:base&&last&&base.jsHeapBytes?(last.jsHeapBytes-base.jsHeapBytes)/base.jsHeapBytes:null,
         maxStallMs:last&&last.maxStallMs,matchEnded:!!(await ended())};
+      const pct=x=>x===null?"n/a":(x*100).toFixed(1)+"%";
+      console.log("Soak: "+audit.soak.matchMinutes+" minutes of match; engine heap "+(base&&base.wasmBytes)+" -> "+
+        (last&&last.wasmBytes)+" bytes ("+pct(growth)+", budget 5%); JS heap "+pct(audit.soak.jsHeapGrowth)+
+        "; longest stall "+audit.soak.maxStallMs+" ms");
       if(minutes<10)throw Error("The soak needs 10 minutes of match; it covered "+audit.soak.matchMinutes);
       if(growth===null)throw Error("No heap samples were taken");
       if(growth>0.05)throw Error("Heap grew "+(growth*100).toFixed(1)+"% over the match (budget 5%)");

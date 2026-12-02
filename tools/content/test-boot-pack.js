@@ -46,7 +46,7 @@ try{
 {
   const {stringTable}=require("./boot-pack.js");
   const table=stringTable(),count=table.readUInt16LE(0)/2,banned=[];
-  const pattern=/\b(G ?D ?I|N ?O ?D|Kane|Tiberium|Westwood|Command (and|&) Conquer|C&C|Brotherhood|Global Defense|Temple|Obelisk|Orca|Rambo|Ion Cannon|Moebius|Mammoth|Hum-?vee|Mobius)\b/i;
+  const pattern=/\b(G ?D ?I|N ?O ?D|Kane|Tiberium|Westwood|Command (and|&) Conquer|C&C|Brotherhood|Global Defense|Temple|Obelisk|Orca|Rambo|Ion Cannon|Moebius|Mammoth|Hum-?vee|Mobius|Apache|Chinook|Nikoomba|Visceroid)\b/i;
   for(let i=0;i<count;i++){
     const start=table.readUInt16LE(i*2),end=table.indexOf(0,start);
     const text=table.subarray(start,end).toString("latin1");
@@ -63,9 +63,15 @@ try{
   const fs=require("node:fs"),path=require("node:path");
   const {hasAuthoredText}=require("./boot-pack.js");
   const root=path.resolve(__dirname,"../..");
-  const src=["bdata","udata","idata","adata"].map(f=>fs.readFileSync(path.join(root,"tiberiandawn",f+".cpp"),"latin1")).join("\n");
+  // Buildings, units, infantry and aircraft (aadata; adata is animations).
+  const src=["bdata","udata","idata","aadata"].map(f=>fs.readFileSync(path.join(root,"tiberiandawn",f+".cpp"),"latin1")).join("\n");
   const names=[...new Set([...src.matchAll(/\bTXT_[A-Z0-9_]+/g)].map(m=>m[0]))];
   const unnamed=names.filter(n=>!hasAuthoredText(n));
   if(unnamed.length)throw Error("Object types without an authored name: "+unnamed.join(", "));
+  // A type whose name only matches the numbered civilian family (TXT_C17,
+  // the cargo plane) would read "Civilian"; it needs its own label.
+  const {originalText}=require("./boot-pack.js");
+  const civilian=names.filter(n=>/^TXT_C\d+$/.test(n)&&!/^TXT_C([1-9]|10)$/.test(n)&&originalText(n)==="Civilian");
+  if(civilian.length)throw Error("Object types named only by the civilian family: "+civilian.join(", "));
   console.log("PASS: all "+names.length+" object type names are authored");
 }
