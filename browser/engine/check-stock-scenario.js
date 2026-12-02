@@ -311,6 +311,55 @@ async function playMatch(page,{clickGame,screenshot,logText,playerHouse,canvas,s
     steps:steps.steps};
   fs.writeFileSync(path.join(root,"stock-scenario-metrics.json"),JSON.stringify(steps.metrics,null,2)+"\n");
   step("ran-2-minutes");
+  if(cadenceMode)await unloadCadence(page,logText,screenshot);
+}
+
+// ADR-0010: a Crystal Cart unloads 1.4 times as fast as a harvester. The
+// test hook (request 4) gives the player's harvester and cart a full load
+// (28 steps); each drives home and unloads. Counted from the refinery's raw
+// bails ([browser-event] refinery-bail: load steps moved and left), which do
+// not depend on silo space: a full cart takes 20 bails, a harvester 28.
+const cadenceMode=process.env.STOCK_SCENARIO_UNLOAD_CADENCE==="1";
+async function unloadCadence(page,logText,screenshot){
+  const r=audit.unloadCadence={};
+  const since=(await logText()).length;
+  const filled=new Map();
+  for(let tries=0;tries<12;tries++){
+    const result=await page.evaluate(()=>typeof Module._Browser_Test_Request==="function"?Module._Browser_Test_Request(4):-1);
+    if(result!==1)throw Error("Test hook request 4 was refused ("+result+"); is --browser-test-hooks passed?");
+    await page.waitForTimeout(2500);
+    for(const m of (await logText()).slice(since).matchAll(/\[browser-event\] test-full-load unit=(\S+) id=(-?\d+)/g))
+      if(!filled.has(m[2]))filled.set(m[2],m[1]);
+    const names=[...filled.values()];
+    if(names.includes("HARV")&&names.includes("TCAR"))break;
+    await page.waitForTimeout(5000);   // one may be docking; ask again
+  }
+  r.filled=Object.fromEntries(filled);
+  const names=[...filled.values()];
+  if(!names.includes("HARV")||!names.includes("TCAR"))throw Error("The test hook could not give a full load to a harvester and a cart: "+JSON.stringify(r.filled));
+  // A full unload: consecutive bails of one unit from a load of 28 to 0.
+  const fullUnloads=text=>{
+    const runs=new Map(),done=[];
+    for(const m of text.matchAll(/\[browser-event\] refinery-bail house=\S+ unit=(\S+) id=(-?\d+) steps=(\d+) left=(\d+)/g)){
+      const [,unit,id,steps,left]=m;
+      if(!filled.has(id))continue;
+      let run=runs.get(id);
+      if(!run){run={unit,start:Number(steps)+Number(left),bails:0,steps:0};runs.set(id,run);}
+      run.bails++;run.steps+=Number(steps);
+      if(Number(left)===0){done.push(run);runs.delete(id);}
+    }
+    return done.filter(x=>x.start===28);
+  };
+  const found={};
+  for(let t=0;t<60&&!(found.HARV&&found.TCAR);t++){
+    await page.waitForTimeout(5000);
+    for(const run of fullUnloads((await logText()).slice(since)))if(!found[run.unit])found[run.unit]=run;
+  }
+  r.unloads=found;
+  await screenshot("unload-cadence");
+  if(!found.HARV||!found.TCAR)throw Error("No full unload seen for "+(!found.TCAR?"the cart":"the harvester")+" within 5 minutes: "+JSON.stringify(r));
+  if(found.TCAR.steps!==28||found.TCAR.bails!==20)throw Error("A full cart should unload 28 steps in 20 bails: "+JSON.stringify(found.TCAR));
+  if(found.HARV.steps!==28||found.HARV.bails!==28)throw Error("A full harvester should unload 28 steps in 28 bails: "+JSON.stringify(found.HARV));
 }
 
 // M3 automated win (STOCK_SCENARIO_WIN=1). The engine declares a win only
@@ -327,6 +376,19 @@ async function playMatch(page,{clickGame,screenshot,logText,playerHouse,canvas,s
 // the match a right click orders a group while a left click on open ground
 // only clears the selection.
 const settingsMode=process.env.STOCK_SCENARIO_SETTINGS==="1";
+// The full tech tree switch (ADR-0005 addendum). STOCK_SCENARIO_FULL_TREE=1
+// turns it on before the first Play (the save test with the stock tree).
+const fullTreeMode=process.env.STOCK_SCENARIO_FULL_TREE==="1";
+const ROSTER=/\[browser-event\] roster mode=(\w+) buildable=(\d+)/g;
+async function setTechTree(page,on){
+  await page.waitForFunction(()=>!document.getElementById("play-stock").disabled,null,{timeout:60000});
+  await page.evaluate(()=>{document.getElementById("settings-panel").open=true;});
+  const box=page.locator("#set-techtree");
+  if(on)await box.check();else await box.uncheck();
+  const want=on?"yes":"no";
+  await page.waitForFunction(w=>{try{return new TextDecoder().decode(Module.FS.readFile("/game/user/conquer.ini")).includes("FullTechTree="+w);}catch(e){return false;}},want,{timeout:10000});
+  await page.waitForTimeout(2000);   // IndexedDB sync
+}
 async function configureSettings(page,screenshot){
   const r=audit.settings={};
   const ready=()=>page.waitForFunction(()=>!document.getElementById("play-stock").disabled,null,{timeout:60000});
@@ -368,7 +430,8 @@ async function settingsMatch(page,{clickGame,screenshot,logText,playerHouse,canv
   const read=/\[browser-event\] settings right-click-orders=(\d) hd-scale=(\d+) scroll-rate=(\d+) game-speed=(\d+) key-stop=(\d+) full-tech-tree=(\d)/.exec(text);
   r.engineRead=read&&read.slice(1).map(Number);
   if(!read||read[1]!=="1"||read[3]!=="1"||read[5]!=="14"||read[6]!=="0")throw Error("The engine did not read the chosen settings: "+(read&&read[0]));
-  if(/\[browser-event\] roster full-tech-tree/.test(text))throw Error("The full tech tree was on although the setting is off");
+  if(/\[browser-event\] roster mode=full/.test(text)||!/\[browser-event\] roster mode=minimum/.test(text))
+    throw Error("The full tech tree was on although the setting is off");
   r.deployOrders=(text.match(/\[browser-event\] right-click-order /g)||[]).length;
   if(!r.deployOrders)throw Error("Deploying with a right click did not log a right-click order");
   // Box-select the tactical view (left drag, as in both schemes).
@@ -660,16 +723,27 @@ async function saveMatch(page,ctx){
   if(saved.mode!=="skirmish"||saved.house!==playerHouse)throw Error("Unexpected save: "+JSON.stringify(saved));
   if(!/NUKE/.test(saved.buildings)||!/PROC/.test(saved.buildings))throw Error("The save did not see the base: "+JSON.stringify(saved));
   await waitLog("\\[browser-game\\] saves synced after saved",30000,since);
+  // The build rules in force when saving (roster.cpp logs each change).
+  const rosterAtSave=last(await logText(),ROSTER);
+  if(!rosterAtSave)throw Error("The engine did not report its roster mode");
+  s.rosterAtSave={mode:rosterAtSave[1],buildable:Number(rosterAtSave[2])};
+  if(s.rosterAtSave.mode!==(fullTreeMode?"full":"minimum"))throw Error("The match did not start with the chosen tech tree: "+rosterAtSave[0]);
   await screenshot("saved");
   // The "saved" message shows for 4 s; then resume the game.
   await page.waitForTimeout(5000);
   await clickGame(...button("resume"),"Options: Resume");
   await page.waitForTimeout(2000);
 
-  // 3. Reload the page; IndexedDB keeps /game/user. Load from the main menu.
+  // 3. Reload the page; IndexedDB keeps /game/user. Turn the full tech tree
+  // switch the other way, so the engine starts in the other mode, then load
+  // from the main menu: the match must go on with the rules it was saved with.
   await keepLog();
   await page.reload();
+  await setTechTree(page,!fullTreeMode);
   const menu=await startToMenu("save-reloaded-menu");
+  const rosterAtMenu=last(await logText(),ROSTER);
+  if(!rosterAtMenu||rosterAtMenu[1]===s.rosterAtSave.mode)
+    throw Error("The engine did not start in the other tech tree mode: "+(rosterAtMenu&&rosterAtMenu[0]));
   if(menu.saveId!==s.saveId)throw Error("The save id changed on reload: "+menu.saveId+" vs "+s.saveId);
   const loadDialog=await openLoadDialog(menu);
   if(loadDialog.entries<1)throw Error("The load dialog lists no saves after a reload");
@@ -681,6 +755,10 @@ async function saveMatch(page,ctx){
   s.loaded=loaded;
   for(const key of ["slot","mode","house","credits","buildings"])
     if(loaded[key]!==saved[key])throw Error("Loaded "+key+" "+loaded[key]+" differs from saved "+saved[key]);
+  const rosterLoaded=last((await logText()).slice(since),ROSTER);
+  s.rosterAfterLoad=rosterLoaded&&{mode:rosterLoaded[1],buildable:Number(rosterLoaded[2])};
+  if(!rosterLoaded||rosterLoaded[1]!==s.rosterAtSave.mode||Number(rosterLoaded[2])!==s.rosterAtSave.buildable)
+    throw Error("The load did not restore the saved tech tree "+JSON.stringify(s.rosterAtSave)+": "+(rosterLoaded&&rosterLoaded[0]));
   await page.waitForTimeout(4000);
   await screenshot("loaded");
   const field=await battlefieldStats(page,await canvas.screenshot(),true);
@@ -840,7 +918,7 @@ async function main(){
       });
     });
     const winMode=process.env.STOCK_SCENARIO_WIN==="1";
-    if(winMode)await page.addInitScript(()=>{window.WCTestArgs=["--browser-test-hooks"];});
+    if(winMode||cadenceMode)await page.addInitScript(()=>{window.WCTestArgs=["--browser-test-hooks"];});
     await page.goto("http://127.0.0.1:"+server.address().port+"/"+pagePath,
       {waitUntil:"domcontentloaded",timeout:90000});
     await page.waitForFunction(()=>document.body.dataset.runtime==="ready",null,{timeout:90000});
@@ -851,6 +929,7 @@ async function main(){
     }
     await screenshot("launcher");
     if(settingsMode)await configureSettings(page,screenshot);
+    if(fullTreeMode)await setTechTree(page,true);
     await page.locator("#play-stock").click();
     await page.waitForFunction(()=>document.getElementById("log").textContent.includes("[browser-game] menu.enter"),
       null,{timeout:45000});
@@ -1150,13 +1229,19 @@ async function main(){
         throw Error("The computer player did not build, harvest and attack: "+JSON.stringify(ai));
       if(ai.cartUnloads<1)
         throw Error("The computer player's Crystal Carts never unloaded: "+JSON.stringify(ai));
-      // A cart unloads 1.4 times as fast: two of every five bails move two
-      // steps (building.cpp Mission_Harvest), so its largest bail is bigger.
-      const bails=unit=>[...text.matchAll(new RegExp("\\[browser-event\\] harvest-unload house=(\\S+) value=(\\d+) unit="+unit,"g"))]
-        .filter(m=>m[1]!==playerHouse).map(m=>Number(m[2]));
-      ai.largestBail={HARV:Math.max(0,...bails("HARV")),TCAR:Math.max(0,...bails("TCAR"))};
-      if(ai.largestBail.TCAR<=ai.largestBail.HARV)
-        throw Error("Crystal Cart bails are no larger than the harvester's: "+JSON.stringify(ai.largestBail));
+      // A cart unloads 1.4 times as fast: two of every seven load levels
+      // move a second step (building.cpp Mission_Harvest). Counted in raw
+      // load steps per bail, which silo space does not cap. The exact
+      // cadence of a full load is checked under control in stock-scenario.
+      const bails=[...text.matchAll(/\[browser-event\] refinery-bail house=(\S+) unit=(\S+) id=-?\d+ steps=(\d+) left=\d+/g)]
+        .filter(m=>m[1]!==playerHouse);
+      ai.bailSteps={
+        cartDouble:bails.filter(m=>m[2]==="TCAR"&&m[3]==="2").length,
+        cart:bails.filter(m=>m[2]==="TCAR").length,
+        harvesterMulti:bails.filter(m=>m[2]==="HARV"&&m[3]!=="1").length,
+        harvester:bails.filter(m=>m[2]==="HARV").length};
+      if(!ai.bailSteps.cartDouble)throw Error("No Crystal Cart bail moved two load steps: "+JSON.stringify(ai.bailSteps));
+      if(ai.bailSteps.harvesterMulti)throw Error("A harvester bail moved more than one load step: "+JSON.stringify(ai.bailSteps));
     }
     if(end){
       // The end-of-match score screen (score.cpp Multi_Score_Presentation)

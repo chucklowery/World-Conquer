@@ -278,6 +278,9 @@ jobs:
           # The public play view (published by publish-play.yml).
           STOCK_SCENARIO_PAGE: vanillatd.html?play
           STOCK_SCENARIO_REQUIRE_AUDIO: '1'
+          # ADR-0010: a full cart unloads in 20 refinery bails, a full
+          # harvester in 28 (test hook request 4; raw load steps).
+          STOCK_SCENARIO_UNLOAD_CADENCE: '1'
         run: node browser/engine/check-stock-scenario.js
       - name: Publish stock-scenario audit
         if: always()
@@ -327,6 +330,51 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: save-match-audit
+          path: |
+            build/browser-engine/stock-scenario-audit.json
+            build/browser-engine/stock-scenario-log.txt
+            build/browser-engine/stock-scenario-*.png
+          if-no-files-found: warn
+
+  # ADR-0005 addendum: a save keeps the tech tree it was played with. The
+  # match starts with the full tech tree switch on, saves, and the switch is
+  # turned off before the load; the load must restore the stock tree. (The
+  # strict save-match covers the other direction.) The stock tree draws
+  # placeholder art for types without final art, so wireframes are allowed.
+  save-tree-match:
+    name: save-tree-match
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    needs: wasm-vanillatd
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve built stock engine
+        uses: actions/download-artifact@v4
+        with:
+          name: vanillatd-engine-wasm
+          path: build/browser-engine
+      - name: Retrieve original data pack
+        uses: actions/download-artifact@v4
+        with:
+          name: world-conquer-data-pack
+          path: build/browser-engine/data
+      - name: Install headless Chromium
+        run: |
+          npm --prefix browser/engine install --no-save --no-package-lock playwright@1.56.1
+          npm exec --prefix browser/engine -- playwright install chromium
+          npm exec --prefix browser/engine -- playwright install-deps chromium
+      - name: Save with the full tech tree, load with the switch off
+        env:
+          STOCK_SCENARIO_PAGE: vanillatd.html?play
+          STOCK_SCENARIO_SAVE: '1'
+          STOCK_SCENARIO_FULL_TREE: '1'
+          STOCK_SCENARIO_ALLOW_WIREFRAMES: '1'
+        run: node browser/engine/check-stock-scenario.js
+      - name: Publish save-tree-match audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: save-tree-match-audit
           path: |
             build/browser-engine/stock-scenario-audit.json
             build/browser-engine/stock-scenario-log.txt

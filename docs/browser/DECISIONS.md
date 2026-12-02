@@ -245,6 +245,10 @@ three structures plus a test switch for the rest of the tree.
   needs a refinery and drains 40 power; walls are built as structures and
   become ownerless overlays (`cell.cpp` `Wall_Update`), so their art carries
   no house colour. The roster is now fourteen objects the player can name.
+  The engine's foundation for the comms centre (`ComList`) occupies its
+  north-west, south-west and south-east cells; the north-east cell is
+  overlap only, so its art keeps that corner bare and the radar tower stands
+  in the north-west cell.
 - **Full tech tree.** `[Options] FullTechTree` in `conquer.ini`, set from
   the play view's Settings and off by default, makes
   `Browser_Apply_Roster()` keep the stock tech tree and its faction split
@@ -254,6 +258,15 @@ three structures plus a test switch for the rest of the tree.
   turns it on; `settings-match` checks that the switch writes the file both
   ways and that the engine reads it. The other `WC_MINIMUM_ROSTER` limits
   (starting units, crews, no crates) still apply.
+- **Saves keep their tech tree.** The type tables are not part of a save,
+  so the mode is: `roster.cpp` keeps the stock build rules and can switch
+  either way (`Browser_Set_Roster`), the save session block (ADR-0007,
+  block version 2) records the mode in force, and a load restores it,
+  whatever Settings say then. A new match takes the Settings value
+  (`Select_Game`, `init.cpp`). `save-match` loads a minimum-roster save on a
+  page started with the switch on; `save-tree-match` starts with the switch
+  on, saves, turns it off and loads; both check the restored mode and the
+  count of buildable types (`[browser-event] roster mode=... buildable=...`).
 
 ## ADR-0006: HD sprite layer over the 640x400 engine
 **Status:** Accepted on 2026-11-27 (owner chose option 3 of the M5 resolution
@@ -763,8 +776,16 @@ The owner's playtest asked for two changes, both under `WC_CRYSTAL_CART`:
   (`BuildingClass::Mission_Harvest`): a bail taken at a load of 0 or 3
   modulo 7 moves a second step. A full load of 28 takes 20 cycles instead
   of 28. The rule needs no new state, so the save layout is unchanged.
-- **Evidence.** `ai-match` requires the computer's carts to unload and the
-  largest cart bail to exceed the largest harvester bail.
+- **Hose.** The transfer and the hose drawing share one choice of source
+  (`Cart_Source`): the hose runs to the harvester being emptied, only while
+  the cart is collecting.
+- **Evidence.** The refinery logs every bail in raw load steps
+  (`[browser-event] refinery-bail ... steps=N left=M`), before silo space
+  caps what reaches the house. In `stock-scenario` a CI-only test hook
+  (request 4) gives the player's harvester and cart a full load; the cart
+  must unload its 28 steps in 20 bails and the harvester in 28. `ai-match`
+  requires the computer's carts to show two-step bails and its harvesters
+  none.
 Decision 4's constants become: no rendezvous threshold, two steps per
 transfer, 1.4x unloading.
 
