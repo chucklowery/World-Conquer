@@ -312,7 +312,11 @@ UI track (UI-B to UI-E) is delivered inside this milestone. Decisions:
       `browser/engine/roster.cpp`) lets both sides build exactly the roster;
       native builds keep the stock rules. Since PR #83 the roster also has
       the Crystal Cart, a refinery shuttle ([ADR-0010](browser/DECISIONS.md#adr-0010-the-crystal-cart-a-refinery-shuttle-in-the-browser-build),
-      `WC_CRYSTAL_CART`): eleven objects.
+      `WC_CRYSTAL_CART`): eleven objects. After the owner's playtest
+      (2026-12-02) it also has the comms centre (radar), the sandbag wall
+      and the concrete wall, with final art: fourteen objects. A Settings
+      switch, off by default, opens the full stock tech tree with
+      placeholder art for testing ([ADR-0005 addendum](browser/DECISIONS.md#addendum-2026-12-02-comms-centre-and-walls-full-tech-tree-switch)).
 - [x] **One real theater.** Every temperate template is painted from the
       engine's own land mask (`tools/content/art/terrain.js`, table extracted
       from `cdata.cpp`): grass, animated water, sand, shaded rock, dirt and
@@ -401,7 +405,8 @@ visit 7.52-7.53 MB (M4: 6.27 MB), time to menu 5.5 / 6.1 / 6.2 s
 
 **Exit gate (player):** at least 3 of 3 testers start a match unaided, at
 least 2 of 3 finish a match against the AI, and every tester can name what
-each of the 11 roster objects is for (10 before the Crystal Cart).
+each of the 14 roster objects is for (10 before the Crystal Cart, 11 before
+the comms centre and walls).
 
 ### HD: High-resolution sprites (4–6 sessions; after the M5 CI gate)
 

@@ -25,9 +25,9 @@ Questions:
 - Did you finish a match (win or lose)? If not, why did you stop?
 - What could you not identify or work out?
 - For each of these, what is it for? Construction Yard, Power Plant,
-  Refinery, Barracks, Vehicle Factory, Guard Tower, Harvester, Crystal Cart,
-  Rifle Squad, Scout Car, Battle Tank. (Score how many of the 11 they named
-  correctly.)
+  Refinery, Barracks, Vehicle Factory, Guard Tower, Comms Center, Sandbag
+  Wall, Concrete Wall, Harvester, Crystal Cart, Rifle Squad, Scout Car,
+  Battle Tank. (Score how many of the 14 they named correctly.)
 - Did any key or click do something you did not expect? Did the page ever
   go back, reload, zoom, open a browser menu or leave the game? (M6)
 - If you switched to another tab during the match, did the game wait for
@@ -38,12 +38,13 @@ Questions:
 ## M5 player gate
 
 Pass when: 3 of 3 testers start a match unaided, at least 2 of 3 finish a
-match against the AI, and every tester names what each of the 11 roster
-objects is for (10 before the Crystal Cart, ADR-0010).
+match against the AI, and every tester names what each of the 14 roster
+objects is for (10 before the Crystal Cart, 11 before the comms centre and
+walls).
 
 Site version tested: _commit SHA from the page footer or the deploy run_
 
-| Tester | Browser / OS | Time to first match | Started unaided | Finished match | Roster named (of 11) | Could not work out | Quote |
+| Tester | Browser / OS | Time to first match | Started unaided | Finished match | Roster named (of 14) | Could not work out | Quote |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | T1 | | | | | | | |
 | T2 | | | | | | | |
@@ -74,3 +75,19 @@ sprites). Record the date, the site version and the decision here, then add
 the HD `Evidence:` line to `docs/ROADMAP.md`.
 
 Result: **not yet done.**
+
+## Owner sessions (feedback, not gate evidence)
+
+Sessions by people who work on the project do not count towards a player
+gate, but their findings are recorded here with what changed.
+
+### 2026-12-02 (owner)
+
+| Finding | Change |
+| --- | --- |
+| The Repair, Sell and Radar buttons in the sidebar are not representative | Redrawn as a wrench, a dollar sign and a radar scope with its sweep (`tools/content/art/ui.js`) |
+| The cursor arrow is oddly shaped | The traditional arrow, white with a black outline, in both sizes (`tools/content/art/cursors.js`) |
+| The Crystal Cart should not wait until a harvester is about 80% full; it should follow the nearest harvester and take crystal from any harvester near it | It follows the nearest harvester at any load and takes from any harvester next to it (ADR-0010 addendum) |
+| The cart should unload 1.4 times as fast as a harvester | 7 load steps for every 5 refinery unloading cycles (ADR-0010 addendum) |
+| Hard to test without the full tech tree: the radar, sandbags and concrete walls change play style | Final art for the comms centre (radar), sandbag wall and concrete wall, now in the roster; a Settings switch, off by default, opens the full stock tech tree with placeholder art (ADR-0005 addendum) |
+
