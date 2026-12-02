@@ -168,6 +168,9 @@ public:
     virtual int Mission_Unload(void);
     virtual int Mission_Guard(void);
     virtual int Mission_Harvest(void);
+    UnitClass* Cart_Harvester() const;
+    bool Cart_Is_Alongside(UnitClass const& harvester) const;
+    bool Cart_Collect_Tiberium();
     virtual int Mission_Hunt(void);
     virtual int Mission_Enter(void);
     virtual int Mission_Move(void);

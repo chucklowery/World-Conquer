@@ -557,7 +557,13 @@ bool HouseClass::Can_Build(TechnoTypeClass const* type, HousesType house) const
     if (!type || !type->IsBuildable || !((1L << house) & type->Ownable))
         return (false);
 
-        /*
+    // Legacy data packs have no cart art. Keep it out of their build menus.
+    if (type->What_Am_I() == RTTI_UNITTYPE && static_cast<UnitTypeClass const*>(type)->Type == UNIT_TIBERIUM_CART
+        && !type->Get_Image_Data()) {
+        return false;
+    }
+
+    /*
         **	The computer can always build everthing.
         */
 #ifdef USE_RA_AI
@@ -6547,7 +6553,7 @@ int HouseClass::AI_Unit(void)
         UnitType index;
         for (index = UNIT_FIRST; index < UNIT_COUNT; index++) {
             UnitTypeClass const* utype = &UnitTypeClass::As_Reference(index);
-            if (Can_Build(utype, ActLike) && utype->Type != UNIT_HARVESTER) {
+            if (Can_Build(utype, ActLike) && utype->Type != UNIT_HARVESTER && utype->Type != UNIT_TIBERIUM_CART) {
                 // if (utype->PrimaryWeapon != NULL) {
                 if (utype->Primary != WEAPON_NONE) {
                     counter[index] = 20;

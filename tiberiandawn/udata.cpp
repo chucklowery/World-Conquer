@@ -1213,6 +1213,59 @@ static UnitTypeClass const UnitSteg(UNIT_STEG,
                                     MISSION_GUARD // ORDERS:		Default order to give new unit.
 );
 
+// Tiberium cart
+static UnitTypeClass const UnitTiberiumCart(UNIT_TIBERIUM_CART,
+                                            TXT_TIBERIUM_CART, // NAME:			Text name of this unit type.
+                                            "TCAR",            // NAME:			Text name of this unit type.
+                                            ANIM_FBALL1,       // EXPLOSION:	Type of explosion when destroyed.
+                                            2,                 // Build level.
+                                            STRUCTF_REFINERY,  // Building prerequisite.
+                                            false,             // Can this be a goodie surprise from a crate?
+                                            false,             // Is a leader type?
+                                            false,             // Only has eight facings?
+                                            true,              // Always use the given name for the vehicle?
+                                            false,             //	Is this a typical transport vehicle?
+                                            false,             // Can it be crushed by a heavy vehicle?
+                                            false,             // Can this unit squash infantry?
+                                            false,             // Does this unit harvest Tiberium?
+                                            false,             // Is invisible to radar?
+                                            true,              // Is selectable by player?
+                                            true,              // Can it be a target for attack or move?
+                                            false,             // Is it insignificant (won't be announced)?
+                                            false,             // Is it immune to normal combat damage?
+                                            false,             // Is it equipped with a combat turret?
+                                            false,             // Fires multiple shots in quick succession?
+                                            true,              // Can it be repaired in a repair facility?
+                                            true,              // Can the player construct or order this unit?
+                                            true,              // Is there a crew inside?
+                                            false,             // Does it have a rotating radar dish?
+                                            false,             // Is there an associated firing animation?
+                                            false, // Must the turret be in a locked down position while moving?
+                                            true,  // Does it lay tracks while moving?
+                                            false, // Is this a gigundo-rotund-enormous unit?
+                                            false, // Is the unit's art as "chunky" cardinal facing only?
+                                            false, // Is the unit capable of cloaking?
+                                            false, // Does the unit have a constant animation?
+                                            -1,    // AMMO:			Number of shots it has (default).
+                                            350,   // STRENGTH:	Strength (in damage points).
+                                            2,     // SIGHTRANGE:	Range of sighting.
+                                            800,   // COST:			Cost to build (Credits).
+                                            7,     // SCENARIO:	Starting availability scenario.
+                                            80,
+                                            85, // RISK/RWRD:	Risk/reward rating values.
+                                            HOUSEF_MULTI1 | HOUSEF_MULTI2 | HOUSEF_MULTI3 | HOUSEF_MULTI4
+                                                | HOUSEF_MULTI5 | HOUSEF_MULTI6 | HOUSEF_JP | HOUSEF_GOOD
+                                                | HOUSEF_BAD, // OWNABLE:		Ownable by house (bit field).
+                                            WEAPON_NONE,
+                                            WEAPON_NONE,
+                                            ARMOR_ALUMINUM,  // ARMOR:		Armor type
+                                            SPEED_WHEEL,     // MOVE:			Locomotion type.
+                                            MPH_MEDIUM_FAST, // SPEED:		Miles per hour.
+                                            5,               // ROT:			Rate of turn (degrees per tick).
+                                            0,               // Turret center offset along body centerline.
+                                            MISSION_HARVEST  // ORDERS:		Default order to give new unit.
+);
+
 /*
 **	This is the array of pointers to the static data associated with each
 **	vehicle type.
@@ -1240,6 +1293,7 @@ UnitTypeClass const* const UnitTypeClass::Pointers[UNIT_COUNT] = {
     &UnitTrex,      // UNIT_TREX
     &UnitRapt,      // UNIT_RAPT
     &UnitSteg,      // UNIT_STEG
+    &UnitTiberiumCart,
 };
 
 /***********************************************************************************************
@@ -1800,7 +1854,7 @@ int UnitTypeClass::Repair_Step(void) const
  *=============================================================================================*/
 int UnitTypeClass::Max_Pips(void) const
 {
-    if (Type == UNIT_HARVESTER) {
+    if (Type == UNIT_HARVESTER || Type == UNIT_TIBERIUM_CART) {
         return (FULL_LOAD_CREDITS / 100);
     }
 

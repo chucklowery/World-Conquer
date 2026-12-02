@@ -10,9 +10,9 @@ assert.equal(decodeCPS(encodeCPS())[0],5);
 assert.equal(decodeCPS(encodeCPS()).length,64000);
 assert.equal(decodeShape(shape(16,16,16,5)).frames.length,16);
 const eng=stringTable();
-// tiberiandawn/conquer.h defines TXT_NONE..TXT_INSUFFICIENT_FUNDS (0..756).
-assert.equal(eng.readUInt16LE(0),757*2);
-assert.ok(eng.readUInt16LE(756*2)<eng.length);
+// tiberiandawn/conquer.h defines TXT_NONE..TXT_TIBERIUM_CART (0..757).
+assert.equal(eng.readUInt16LE(0),758*2);
+assert.ok(eng.readUInt16LE(757*2)<eng.length);
 const wordAt=index=>{
   const start=eng.readUInt16LE(index*2);
   const end=eng.indexOf(0,start);
@@ -25,6 +25,7 @@ assert.equal(wordAt(64),"Exit");
 assert.equal(wordAt(33),"Aster");
 assert.equal(wordAt(34),"Forge");
 assert.equal(wordAt(210),"Multiplayer");
+assert.equal(wordAt(757),"Crystal Cart");
 assert.doesNotMatch(eng.toString("ascii"),/\b(?:GDI|Nod|Tiberium|Command & Conquer)\b/i);
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"wc-m1-"));
 try{

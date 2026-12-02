@@ -231,7 +231,9 @@ RadioMessageType BuildingClass::Receive_Message(RadioClass* from, RadioMessageTy
             return (RADIO_NEGATIVE);
 
         case STRUCT_REFINERY:
-            if (from->What_Am_I() == RTTI_UNIT && *((UnitClass*)from) == UNIT_HARVESTER
+            if (from->What_Am_I() == RTTI_UNIT
+                && (*static_cast<UnitClass*>(from) == UNIT_HARVESTER
+                    || *static_cast<UnitClass*>(from) == UNIT_TIBERIUM_CART)
                 && (ScenarioInit || !Is_Something_Attached())) {
 
                 return ((Contact_With_Whom() != from) ? RADIO_ROGER : RADIO_NEGATIVE);
@@ -2932,43 +2934,38 @@ void BuildingClass::Grand_Opening(bool captured)
     House->Adjust_Capacity(Class->Capacity);
     House->IsRecalcNeeded = true;
 
-    /*	SPECIAL CASE:
-    **	Refineries get a free harvester. Add a harvester to the reinforcement list
-    **	at this time.
+    /*
+    ** A new refinery supplies a harvester and, when the data pack has cart art,
+    ** a Crystal Cart. Place the harvester first so it gets the refinery exit.
     */
     if (*this == STRUCT_REFINERY && !ScenarioInit && !captured && !Debug_Map
         && (!House->IsHuman || PurchasePrice == 0 || PurchasePrice > Class->Raw_Cost())) {
-        CELL cell = Coord_Cell(Adjacent_Cell(Center_Coord(), DIR_SW));
-        //		if (!Map[cell].Cell_Unit()) {
-        UnitClass* unit = new UnitClass(UNIT_HARVESTER, House->Class->House);
-        if (unit) {
-
-            /*
-            **	Try to place down the harvesters. If it could not be placed, then try
-            **	to place it in a nearby location.
-            */
-            if (!unit->Unlimbo(Cell_Coord(cell), DIR_SW)) {
-                cell = Nearby_Location(unit);
-
-                /*
-                **	If the harvester could still not be placed, then refund the money
-                **	to the owner and then bail.
-                */
-                if (!unit->Unlimbo(Cell_Coord(cell), DIR_SW)) {
-                    House->Refund_Money(unit->Class->Cost_Of());
-                    delete unit;
-                }
+        const CELL exit = Coord_Cell(Adjacent_Cell(Center_Coord(), DIR_SW));
+        for (UnitType type : {UNIT_HARVESTER, UNIT_TIBERIUM_CART}) {
+            const UnitTypeClass& unit_type = UnitTypeClass::As_Reference(type);
+            if (type == UNIT_TIBERIUM_CART && !unit_type.Get_Image_Data()) {
+                continue;
             }
-        } else {
 
-            /*
-            **	If the harvester could not be created in the first place, then give
-            **	the full refund price to the owning player.
-            */
-            House->Refund_Money(UnitTypeClass::As_Reference(UNIT_HARVESTER).Cost_Of());
+            UnitClass* unit = new UnitClass(type, House->Class->House);
+            if (unit
+                && (unit->Unlimbo(Cell_Coord(exit), DIR_SW)
+                    || unit->Unlimbo(Cell_Coord(Nearby_Location(unit)), DIR_SW))) {
+#ifdef __EMSCRIPTEN__
+                std::printf(
+                    "[browser-event] refinery-delivery house=%s unit=%s\n", House->Class->IniName, unit_type.IniName);
+                std::fflush(stdout);
+#endif
+                continue;
+            }
+
+            delete unit;
+            // The refinery price already includes the harvester. The cart is free.
+            if (type == UNIT_HARVESTER) {
+                House->Refund_Money(unit_type.Cost_Of());
+            }
         }
     }
-    //	}
 
     /*
     **	Helicopter pads get a free attack helicopter.
@@ -4571,8 +4568,10 @@ int BuildingClass::Mission_Harvest(void)
 #ifdef __EMSCRIPTEN__
                     const int stored = House->Tiberium - beforeUnload;
                     if (stored > 0) {
-                        std::printf(
-                            "[browser-event] harvest-unload house=%s value=%d\n", House->Class->IniName, stored);
+                        std::printf("[browser-event] harvest-unload house=%s value=%d unit=%s\n",
+                                    House->Class->IniName,
+                                    stored,
+                                    techno->Class_Of().IniName);
                         std::fflush(stdout);
                     }
 #endif

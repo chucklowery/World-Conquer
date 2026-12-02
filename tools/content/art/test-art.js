@@ -40,7 +40,7 @@ for(const a of catalog.assets.filter(a=>["effect","projectile"].includes(a.categ
 const req=JSON.parse(fs.readFileSync(path.join(root,"game/content/pack/requirements.json"),"utf8"));
 const min=new Map(req.files.filter(f=>f.contract&&Number.isInteger(f.contract.minFrames)).map(f=>[f.name.toUpperCase(),f.contract.minFrames]));
 const sizes={"FACT.SHP":[72,48],"NUKE.SHP":[48,48],"PROC.SHP":[72,72],"PYLE.SHP":[48,48],"WEAP.SHP":[72,72],
-  "WEAP2.SHP":[72,48],"GTWR.SHP":[24,24],"MTNK.SHP":[32,32],"JEEP.SHP":[32,32],"HARV.SHP":[32,32],"MCV.SHP":[32,32],"E1.SHP":[24,24]};
+  "WEAP2.SHP":[72,48],"GTWR.SHP":[24,24],"MTNK.SHP":[32,32],"JEEP.SHP":[32,32],"HARV.SHP":[32,32],"TCAR.SHP":[32,32],"MCV.SHP":[32,32],"E1.SHP":[24,24]};
 for(const [name,frames] of Object.entries(roster)){
   if(min.has(name))assert.ok(frames.length>=min.get(name),name+" has "+frames.length+" frames; the engine uses "+min.get(name));
   if(sizes[name])for(const f of frames)assert.deepEqual([f.width,f.height],sizes[name],name+" frame size");
@@ -56,6 +56,13 @@ assert.equal(roster["SHADOW.SHP"].length,48);
 for(const f of roster["SHADOW.SHP"])assert.ok(f.pixels.every(p=>[0,12,15,16].includes(p)),"SHADOW.SHP uses a colour the shroud draws as plain grey");
 assert.equal(roster["E1.SHP"].length,532);
 assert.equal(roster["HARV.SHP"].length,68);
+assert.equal(roster["TCAR.SHP"].length,96);
+assert.ok(roster["TCARICNH.SHP"]);
+for (let facing=0;facing<32;facing++) {
+  const cart=roster["TCAR.SHP"];
+  assert.notDeepEqual(cart[facing].pixels,cart[32+facing].pixels,"partial load is visible");
+  assert.notDeepEqual(cart[32+facing].pixels,cart[64+facing].pixels,"full load is visible");
+}
 // Command interface contracts (ui.js header): clock reaches STEP_COUNT+1,
 // radar has 42 frames, buttons have up/down/disabled.
 assert.ok(roster["HCLOCK.SHP"].length>=110);
@@ -88,7 +95,7 @@ console.log("PASS: "+Object.keys(roster).length+" roster files meet the engine f
       const px=roster[n+".SHP"][roster[n+".SHP"].length/2].pixels;
       assert.ok(new Set(px.filter(v=>flame.has(v))).size>=2,n+" damaged frame has no layered fire");
     }}
-  const vehicles={MTNK:[m.tankBody(),m.tankTurret()],JEEP:[m.jeepBody(),m.jeepTurret()],HARV:[m.harvester(0),...[0,1,2,3].map(st=>m.harvester(st,true))],MCV:[m.mcv()]};
+  const vehicles={MTNK:[m.tankBody(),m.tankTurret()],JEEP:[m.jeepBody(),m.jeepTurret()],TCAR:[m.tiberiumCart(0),m.tiberiumCart(2)],HARV:[m.harvester(0),...[0,1,2,3].map(st=>m.harvester(st,true))],MCV:[m.mcv()]};
   for(const [n,models] of Object.entries(vehicles))for(const parts of models)for(let k=0;k<32;k+=2)
     assert.equal(overflow(parts,32,32,{heading:frameHeading(k)}),0,n+" reaches past its frame at heading "+k);
   for(const pose of [{},{walk:0.25},{aim:true,flash:true},{prone:true,crawl:0.5},{fall:1},{wave:1}])for(let f=0;f<8;f++)

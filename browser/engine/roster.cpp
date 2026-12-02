@@ -2,7 +2,7 @@
 //
 // M5 ships final art for a minimum roster only: six structures (construction
 // yard, power plant, refinery, barracks, vehicle factory, guard tower) and
-// four units (harvester, rifle infantry, light vehicle, medium tank), plus the
+// five units (harvester, crystal cart, rifle infantry, light vehicle, medium tank), plus the
 // mobile base vehicle every match starts with. Every other object type would
 // still be drawn with a wireframe placeholder, so in this build it cannot be
 // built by anyone, human or computer:
@@ -30,7 +30,7 @@
 namespace
 {
     const StructType RosterBuildings[] = {STRUCT_POWER, STRUCT_REFINERY, STRUCT_BARRACKS, STRUCT_WEAP, STRUCT_GTOWER};
-    const UnitType RosterUnits[] = {UNIT_HARVESTER, UNIT_JEEP, UNIT_MTANK};
+    const UnitType RosterUnits[] = {UNIT_HARVESTER, UNIT_TIBERIUM_CART, UNIT_JEEP, UNIT_MTANK};
     const InfantryType RosterInfantry[] = {INFANTRY_E1};
 
     template <class T, class E, size_t N> bool In(E value, const T (&list)[N])

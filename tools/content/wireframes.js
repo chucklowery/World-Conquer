@@ -61,6 +61,8 @@ function inventory() {
     const pattern = new RegExp(`(?:static\\s+)?${config.className}\\s+const\\s+(\\w+)\\s*\\(\\s*(${config.prefix}[A-Z0-9_]+)\\s*,([\\s\\S]*?)\\);`, "g");
     for (const match of source.matchAll(pattern)) {
       const engineSymbol = match[1], engineEnum = match[2], args = match[3];
+      // The cart ships with generated production art and has no wireframe slot.
+      if (engineEnum === "UNIT_TIBERIUM_CART") continue;
       const sourceLine = source.slice(0, match.index).split("\n").length;
       const artName = args.match(/"([A-Za-z0-9_-]+)"/)?.[1]?.toUpperCase() || engineEnum.slice(config.prefix.length);
       const kind = engineEnum.slice(config.prefix.length).toLowerCase();

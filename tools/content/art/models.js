@@ -230,6 +230,30 @@ function jeepTurret(){
     ...D([box([-0.5,-1,6.5],[0.5,0,7],M.steel),cyl([-1.8,3,0],0.3,6,10,M.steelDk)]),
   ];
 }
+// Tiberium cart: six wheels under a low, open hopper and a forward cab.
+function tiberiumCart(load=0){
+  const parts=[
+    box([-3.5,-7,2],[3.5,7,4],M.oliveDk),
+    box([-3.7,-1.6,4],[3.7,7,4.8],M.steelDk),
+    box([-3.7,-1.6,4.8],[-2.9,7,7],M.house),
+    box([2.9,-1.6,4.8],[3.7,7,7],M.house),
+    box([-2.9,-1.6,4.8],[2.9,-0.8,7],M.house),
+    box([-2.9,6.2,4.8],[2.9,7,7],M.house),
+    box([-2.8,-7,4],[2.8,-2,5.1],M.houseDk),
+    box([-2.6,-6.6,5.1],[2.6,-2.2,7.3],M.glass),
+    box([-2.8,-6.3,7.3],[2.8,-2,7.8],M.house),
+  ];
+  for(const y of [-5,0,5])for(const side of [-1,1]){
+    const lo=side<0?-5.1:3.4,hi=side<0?-3.4:5.1;
+    parts.push(cyl([0,y,1.7],1.7,lo,hi,M.track,"x"));
+    parts.push(cyl([0,y,1.7],0.75,side<0?lo-0.15:hi,side<0?lo:hi+0.15,M.steel,"x"));
+  }
+  for(let i=0;i<load*3;i++){
+    parts.push(sphere([i%2?1.3:-1.3,0.5+Math.floor(i/2)*1.55,5.3],1.4,M.crystal));
+  }
+  return parts;
+}
+
 // Harvester (HARV): a combine harvester, lifted onto six independent wheels.
 // Front to back: a wide header with a turning reel and a cutter bar, the
 // feeder house, a raised glass cab, an open grain tank heaped with crystal
@@ -715,6 +739,6 @@ function rifleman(p={}){
   return parts;
 }
 
-module.exports={M,box,cyl,sphere,slope,flame,vault,moved,tankBody,tankTurret,jeepBody,jeepTurret,harvester,mcv,
+module.exports={M,box,cyl,sphere,slope,flame,vault,moved,tankBody,tankTurret,jeepBody,jeepTurret,harvester,tiberiumCart,mcv,
   constructionYard,powerPlant,refinery,barracks,factory,guardTower,GUARD_TOWER_BUILD_FRAMES,rifleman};
 
