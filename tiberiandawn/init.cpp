@@ -635,12 +635,14 @@ bool Init_Game(int, char*[])
     Options.Load_Settings();
 #ifdef __EMSCRIPTEN__
     // Test log (M6 settings): what the engine read from conquer.ini.
-    std::printf("[browser-event] settings right-click-orders=%d hd-scale=%d scroll-rate=%d game-speed=%d key-stop=%d\n",
+    std::printf("[browser-event] settings right-click-orders=%d hd-scale=%d scroll-rate=%d game-speed=%d key-stop=%d "
+                "full-tech-tree=%d\n",
                 Settings.Options.RightClickOrders ? 1 : 0,
                 Settings.Video.HDScale,
                 Options.ScrollRate,
                 Options.GameSpeed,
-                (int)Options.KeyStop);
+                (int)Options.KeyStop,
+                Settings.Options.FullTechTree ? 1 : 0);
     std::fflush(stdout);
 #endif
 

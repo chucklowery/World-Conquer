@@ -337,9 +337,15 @@ async function configureSettings(page,screenshot){
   await page.locator('#set-keys button[data-key="KeyStop"]').click();
   await page.keyboard.press("k");
   await page.selectOption("#set-size","fit");
+  const ini=()=>page.evaluate(()=>{try{return new TextDecoder().decode(Module.FS.readFile("/game/user/conquer.ini"));}catch(e){return "";}});
+  // The full tech tree switch writes conquer.ini both ways. It stays off for
+  // the match: types without final art would draw wireframes.
+  await page.locator("#set-techtree").check();
+  if(!/FullTechTree=yes/.test(await ini()))throw Error("Turning on the full tech tree did not write FullTechTree=yes");
+  await page.locator("#set-techtree").uncheck();
+  if(!/FullTechTree=no/.test(await ini()))throw Error("Turning off the full tech tree did not write FullTechTree=no");
   await page.waitForTimeout(2000);   // IndexedDB sync
   await screenshot("settings-panel");
-  const ini=()=>page.evaluate(()=>{try{return new TextDecoder().decode(Module.FS.readFile("/game/user/conquer.ini"));}catch(e){return "";}});
   r.iniBefore=await ini();
   await page.reload();
   await ready();
@@ -359,9 +365,10 @@ async function settingsMatch(page,{clickGame,screenshot,logText,playerHouse,canv
   const waitLog=(source,timeout,since=0)=>page.waitForFunction(([src,m])=>
     new RegExp(src).test(document.getElementById("log").textContent.slice(m)),[source,since],{timeout});
   const text=await logText();
-  const read=/\[browser-event\] settings right-click-orders=(\d) hd-scale=(\d+) scroll-rate=(\d+) game-speed=(\d+) key-stop=(\d+)/.exec(text);
+  const read=/\[browser-event\] settings right-click-orders=(\d) hd-scale=(\d+) scroll-rate=(\d+) game-speed=(\d+) key-stop=(\d+) full-tech-tree=(\d)/.exec(text);
   r.engineRead=read&&read.slice(1).map(Number);
-  if(!read||read[1]!=="1"||read[3]!=="1"||read[5]!=="14")throw Error("The engine did not read the chosen settings: "+(read&&read[0]));
+  if(!read||read[1]!=="1"||read[3]!=="1"||read[5]!=="14"||read[6]!=="0")throw Error("The engine did not read the chosen settings: "+(read&&read[0]));
+  if(/\[browser-event\] roster full-tech-tree/.test(text))throw Error("The full tech tree was on although the setting is off");
   r.deployOrders=(text.match(/\[browser-event\] right-click-order /g)||[]).length;
   if(!r.deployOrders)throw Error("Deploying with a right click did not log a right-click order");
   // Box-select the tactical view (left drag, as in both schemes).
@@ -1135,10 +1142,21 @@ async function main(){
       const others=re=>[...text.matchAll(re)].filter(m=>m[1]!==playerHouse&&m[1]!=="none").length;
       const ai={placed:others(/\[browser-event\] placed name=\S+ house=(\S+)/g),
         harvestUnloads:others(/\[browser-event\] harvest-unload house=(\S+)/g),
+        // ADR-0010: the free Crystal Cart follows a harvester and unloads too.
+        cartUnloads:others(/\[browser-event\] harvest-unload house=(\S+) value=\d+ unit=TCAR/g),
         kills:others(/\[browser-event\] killed name=\S+ house=\S+ by=(\S+)/g)};
       audit.computerPlayer=ai;
       if(ai.placed<3||ai.harvestUnloads<1||ai.kills<1)
         throw Error("The computer player did not build, harvest and attack: "+JSON.stringify(ai));
+      if(ai.cartUnloads<1)
+        throw Error("The computer player's Crystal Carts never unloaded: "+JSON.stringify(ai));
+      // A cart unloads 1.4 times as fast: two of every five bails move two
+      // steps (building.cpp Mission_Harvest), so its largest bail is bigger.
+      const bails=unit=>[...text.matchAll(new RegExp("\\[browser-event\\] harvest-unload house=(\\S+) value=(\\d+) unit="+unit,"g"))]
+        .filter(m=>m[1]!==playerHouse).map(m=>Number(m[2]));
+      ai.largestBail={HARV:Math.max(0,...bails("HARV")),TCAR:Math.max(0,...bails("TCAR"))};
+      if(ai.largestBail.TCAR<=ai.largestBail.HARV)
+        throw Error("Crystal Cart bails are no larger than the harvester's: "+JSON.stringify(ai.largestBail));
     }
     if(end){
       // The end-of-match score screen (score.cpp Multi_Score_Presentation)

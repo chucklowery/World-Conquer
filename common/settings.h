@@ -45,6 +45,9 @@ public:
         bool MouseWheelScrolling;
         // Browser build (M6): right-click gives orders, left-click selects.
         bool RightClickOrders;
+        // Browser build: the stock tech tree with placeholder art, for testing
+        // (browser/engine/roster.cpp).
+        bool FullTechTree;
     } Options;
 };
 

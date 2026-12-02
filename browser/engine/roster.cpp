@@ -26,6 +26,7 @@
 // placed at all (map.cpp Place_Random_Crate).
 #ifdef WC_MINIMUM_ROSTER
 #include "roster.h"
+#include "common/settings.h"
 #include "tiberiandawn/function.h"
 
 namespace
@@ -58,6 +59,15 @@ namespace
 
 void Browser_Apply_Roster()
 {
+    // [Options] FullTechTree (play view Settings, off by default): keep the
+    // stock tech tree and its faction split for testing. Types without final
+    // art draw with their wireframe placeholders, which every CI match job
+    // rejects, so CI never sets it.
+    if (Settings.Options.FullTechTree) {
+        printf("[browser-event] roster full-tech-tree\n");
+        fflush(stdout);
+        return;
+    }
     for (int i = 0; i < STRUCT_COUNT; i++) {
         StructType s = (StructType)i;
         BuildingTypeClass const& type = BuildingTypeClass::As_Reference(s);
