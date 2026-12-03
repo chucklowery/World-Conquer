@@ -110,6 +110,7 @@
 #include "common/irandom.h"
 #include "ccini.h"
 #include "common/fixed.h"
+#include "browser/engine/test_hooks.h"
 
 /***********************************************************************************************
  * HouseClass::Validate -- validates house pointer															  *
@@ -5635,6 +5636,12 @@ UrgencyType HouseClass::Check_Attack(void) const
 {
     // assert(Houses.ID(this) == ID);
 
+#ifdef __EMSCRIPTEN__
+    // CI soak only (test hook request 7): the computer stops attacking.
+    if (Browser_Test_Hold_Fire()) {
+        return (URGENCY_NONE);
+    }
+#endif
     if (Frame > TICKS_PER_MINUTE && Attack == 0) {
         if (State == STATE_ATTACKED) {
             return (URGENCY_LOW);
@@ -5796,6 +5803,36 @@ bool HouseClass::AI_Attack(UrgencyType)
         }
     }
     Attack = Rule.AttackInterval * Random_Pick(TICKS_PER_MINUTE / 2, TICKS_PER_MINUTE * 2);
+#ifdef __EMSCRIPTEN__
+    {
+        // M7a2: when the computer attacks and with how much (roadmap M7; the
+        // AI stall). wave=0 is a shuffle: no unit was sent to hunt.
+        int hunters = 0;
+        for (index = 0; index < Units.Count(); index++) {
+            UnitClass* u = Units.Ptr(index);
+            hunters += u != NULL && u->House == this && !u->IsInLimbo
+                       && (u->Mission == MISSION_HUNT || u->MissionQueue == MISSION_HUNT);
+        }
+        for (index = 0; index < Infantry.Count(); index++) {
+            InfantryClass* i = Infantry.Ptr(index);
+            hunters += i != NULL && i->House == this && !i->IsInLimbo
+                       && (i->Mission == MISSION_HUNT || i->MissionQueue == MISSION_HUNT);
+        }
+        for (index = 0; index < Aircraft.Count(); index++) {
+            AircraftClass* a = Aircraft.Ptr(index);
+            hunters += a != NULL && a->House == this && !a->IsInLimbo
+                       && (a->Mission == MISSION_HUNT || a->MissionQueue == MISSION_HUNT);
+        }
+        std::printf("[browser-event] ai-attack house=%s frame=%ld wave=%d forced=%d hunters=%d next=%d\n",
+                    Class->IniName,
+                    (long)Frame,
+                    shuffle ? 0 : 1,
+                    forced ? 1 : 0,
+                    hunters,
+                    (int)Attack);
+        std::fflush(stdout);
+    }
+#endif
     return (true);
 }
 

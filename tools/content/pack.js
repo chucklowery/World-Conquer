@@ -114,6 +114,8 @@ function build(outdir){
   const theaterNames=new Set(require("./theater.js").build(path.join(outdir,"game"),
     {dir:contentStage,files:[...new Set(["TEMPERAT.PAL",...theaterMembers])]}));
   fs.rmSync(contentStage,{recursive:true,force:true});
+  // Balance, difficulty and AI values (ADR-0008): validated, then loose.
+  const rules=require("./rules.js"),rulesNames=new Set(rules.build(path.join(outdir,"game")));
   const requirements=JSON.parse(fs.readFileSync(requirementsPath,"utf8"));
   if(requirements.schema!==1||!Array.isArray(requirements.files))throw Error("Invalid requirements schema");
   const revision=cp.execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8"}).trim();
@@ -125,10 +127,12 @@ function build(outdir){
       return {path:name,bytes:data.length,sha256:sha256(data)};});
   const files=list();
   const provenance=Object.fromEntries(files.map(entry=>[entry.path,{
-    generator:scenarioNames.has(entry.path)?"tools/content/scenario.js":
+    generator:rulesNames.has(entry.path)?"tools/content/rules.js":
+      scenarioNames.has(entry.path)?"tools/content/scenario.js":
       theaterNames.has(entry.path)?"tools/content/theater.js":
       wireframeNames.has(entry.path)?"tools/content/wireframes.js":"tools/content/boot-pack.js",
-    sourceFiles:scenarioNames.has(entry.path)?["tools/content/scenario.js",require("./scenario.js").build.sources[entry.path]]:
+    sourceFiles:rulesNames.has(entry.path)?["tools/content/rules.js",rules.build.sources[entry.path]]:
+      scenarioNames.has(entry.path)?["tools/content/scenario.js",require("./scenario.js").build.sources[entry.path]]:
       theaterNames.has(entry.path)?["tools/content/theater.js","tools/content/encode-iconset.js","tools/content/encode-shape.js"]:
       wireframeNames.has(entry.path)?
       ["tools/content/wireframes.js","game/content/wireframes/catalog.json","game/content/source/placeholder.palette.json"]:

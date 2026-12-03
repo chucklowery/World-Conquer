@@ -2,6 +2,19 @@ name: Browser VanillaTD engine compile
 
 on:
   workflow_dispatch:
+    inputs:
+      ai_matrix:
+        description: 'M7a2: also run the seeded AI matrix (every map, each seed, 45-minute limit)'
+        type: boolean
+        default: false
+      ai_seeds:
+        description: 'Seeds for the AI matrix, comma-separated (1-65535)'
+        type: string
+        default: '1101,2202,3303,4404,5505'
+      ai_difficulties:
+        description: 'Computer difficulties for the AI matrix, a JSON list of easy, normal, hard'
+        type: string
+        default: '["normal"]'
   push:
     branches: [vanilla]
     paths:
@@ -131,6 +144,7 @@ jobs:
           node tools/content/test-first-pass-art.js
           node tools/content/test-cargo-plane-art.js
           node tools/content/test-r05.js
+          node tools/content/test-rules.js
           node tools/content/build.js game/content/manifest.json build/browser-engine/content
           node tools/content/wireframes.js build build/browser-engine/wireframes --representative
           node tools/content/r05.js build build/browser-engine/r05
@@ -336,6 +350,52 @@ jobs:
             build/browser-engine/stock-scenario-*.png
           if-no-files-found: warn
 
+  # ADR-0008 decision 8: the same save flow on a pack whose RULES.INI has
+  # one changed Cost (BRIK) and one changed Owner (SBAG, BadGuy only). The
+  # engine must read both back, and the owner change must show in each
+  # faction's build list after the match starts and after the save loads
+  # (owners are re-applied after every roster switch; ADR-0008 addendum).
+  rules-fixture:
+    name: rules-fixture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    needs: wasm-vanillatd
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve built stock engine
+        uses: actions/download-artifact@v4
+        with:
+          name: vanillatd-engine-wasm
+          path: build/browser-engine
+      - name: Retrieve original data pack
+        uses: actions/download-artifact@v4
+        with:
+          name: world-conquer-data-pack
+          path: build/browser-engine/data
+      - name: Install headless Chromium
+        run: |
+          npm --prefix browser/engine install --no-save --no-package-lock playwright@1.56.1
+          npm exec --prefix browser/engine -- playwright install chromium
+          npm exec --prefix browser/engine -- playwright install-deps chromium
+      - name: Change one Cost and one Owner in the pack
+        run: node tools/content/rules.js fixture build/browser-engine/data
+      - name: Save and load with the fixture rules (strict)
+        env:
+          STOCK_SCENARIO_PAGE: vanillatd.html?play
+          STOCK_SCENARIO_SAVE: '1'
+          STOCK_SCENARIO_RULES_FIXTURE: '1'
+        run: node browser/engine/check-stock-scenario.js
+      - name: Publish rules-fixture audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rules-fixture-audit
+          path: |
+            build/browser-engine/stock-scenario-audit.json
+            build/browser-engine/stock-scenario-log.txt
+            build/browser-engine/stock-scenario-*.png
+          if-no-files-found: warn
+
   # ADR-0005 addendum: a save keeps the tech tree it was played with. The
   # match starts with the full tech tree switch on, saves, and the switch is
   # turned off before the load; the load must restore the stock tree. (The
@@ -467,11 +527,9 @@ jobs:
 
   # M6 soak (M4 budget: heap growth over a 10-minute match <= 5%) on the
   # largest map, after the player has built a base. Pushes to vanilla and
-  # manual runs only; it takes about 20 minutes.
-
-  # M6 soak (M4 budget: heap growth over a 10-minute match <= 5%) on the
-  # largest map, after the player has built a base. Pushes to vanilla and
-  # manual runs only; it takes about 20 minutes.
+  # manual runs only; it takes about 20 minutes. The computer's attacks are
+  # held (test hook request 7, M7a2), so the ten minutes of match no longer
+  # depend on how slowly the computer wins.
   soak:
     name: soak
     runs-on: ubuntu-24.04
@@ -563,6 +621,77 @@ jobs:
             build/browser-engine/stock-scenario-log.txt
             build/browser-engine/stock-scenario-*.png
           if-no-files-found: warn
+
+  # M7a2: the seeded AI matrix (manual runs only). Each map with each seed:
+  # the human player deploys and idles, the computer must end the match. The
+  # audit records the seed, the match time and the computer's attack waves
+  # (house.cpp AI_Attack); the summary job checks the M7a2 gate (every match
+  # ends within 30 minutes) and prints one table.
+  ai-matrix:
+    name: ai-matrix (row ${{ matrix.row }}, seed ${{ matrix.seed }}, ${{ matrix.difficulty }})
+    if: github.event_name == 'workflow_dispatch' && inputs.ai_matrix
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    needs: wasm-vanillatd
+    strategy:
+      fail-fast: false
+      matrix:
+        row: [0, 1, 2]
+        seed: ${{ fromJSON(format('[{0}]', inputs.ai_seeds)) }}
+        difficulty: ${{ fromJSON(inputs.ai_difficulties) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve built stock engine
+        uses: actions/download-artifact@v4
+        with:
+          name: vanillatd-engine-wasm
+          path: build/browser-engine
+      - name: Retrieve original data pack
+        uses: actions/download-artifact@v4
+        with:
+          name: world-conquer-data-pack
+          path: build/browser-engine/data
+      - name: Install headless Chromium
+        run: |
+          npm --prefix browser/engine install --no-save --no-package-lock playwright@1.56.1
+          npm exec --prefix browser/engine -- playwright install chromium
+          npm exec --prefix browser/engine -- playwright install-deps chromium
+      - name: Play to the end against the computer player, seeded
+        env:
+          STOCK_SCENARIO_MAP_ROW: ${{ matrix.row }}
+          STOCK_SCENARIO_SEED: ${{ matrix.seed }}
+          STOCK_SCENARIO_DIFFICULTY: ${{ matrix.difficulty }}
+          STOCK_SCENARIO_SKIP_GAMEPLAY: '1'
+          STOCK_SCENARIO_OBSERVE_MINUTES: '45'
+          STOCK_SCENARIO_REQUIRE_END: '1'
+        run: node browser/engine/check-stock-scenario.js
+      - name: Publish ai-matrix audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-matrix-row-${{ matrix.row }}-seed-${{ matrix.seed }}-${{ matrix.difficulty }}
+          path: |
+            build/browser-engine/stock-scenario-audit.json
+            build/browser-engine/stock-scenario-log.txt
+            build/browser-engine/stock-scenario-observe-*.png
+          if-no-files-found: warn
+
+  ai-matrix-summary:
+    name: ai-matrix-summary
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.ai_matrix
+    runs-on: ubuntu-24.04
+    needs: ai-matrix
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve every matrix audit
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ai-matrix-row-*
+          path: build/ai-matrix
+      - name: Summarise and check the M7a2 gate (every match ends within 30 minutes)
+        # shell: bash sets pipefail, so the tee does not hide a failed gate.
+        shell: bash
+        run: node browser/engine/ai-matrix-summary.js build/ai-matrix 30 | tee -a "$GITHUB_STEP_SUMMARY"
 
   # M3: an automated win. The CI-only test hook (browser/engine/test_hooks.cpp,
   # off in the play site) leaves the computer one weakened building; the

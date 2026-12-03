@@ -76,4 +76,22 @@ for (const spawn of [[31, 18], [31, 45]]) {
   for (const s of sites) assert.ok(Math.abs(s[1] - 31) >= 8, `Long Valley spawn ${spawn}: site ${s} is in the centre`);
 }
 
+// Foundry Test Range, edge start at (53,10) (win-match, run 46808331628, job
+// 143214735305): the spawn and all four chosen sites failed to deploy, with
+// the MCV standing on each site. Every footprint is statically clear and away
+// from the crystal field to the south-west, so the blocker was dynamic (units
+// or a click that gave no deploy order), not the model. Pin the model's answer
+// for that start: sites in view of the corner, none on or next to crystal. The
+// engine now logs each blocking cell (`deploy-blocked`, unit.cpp) and the test
+// records it with the attempt, so a repeat names its cause.
+const foundry = model("SCM94EA");
+const corner = [53, 10];
+assert.deepEqual(d.footprintBlocks(foundry, corner), [], "Foundry (53,10): the spawn is statically clear");
+const cornerSites = d.deploySites(foundry, corner);
+assert.deepEqual(cornerSites, [[53, 15], [48, 7], [56, 15], [51, 5]], "Foundry (53,10): sites as CI chose them");
+for (const s of cornerSites) {
+  assert.deepEqual(d.footprintBlocks(foundry, s), [], `Foundry (53,10): site ${s} is statically clear`);
+  assert.ok(s[0] <= foundry.map.x + foundry.map.width - 3, `Foundry (53,10): site ${s} leaves the yard inside the map`);
+}
+
 console.log("deploy-sites tests passed");

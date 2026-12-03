@@ -389,6 +389,43 @@ const settingsMode=process.env.STOCK_SCENARIO_SETTINGS==="1";
 // The full tech tree switch (ADR-0005 addendum). STOCK_SCENARIO_FULL_TREE=1
 // turns it on before the first Play (the save test with the stock tree).
 const fullTreeMode=process.env.STOCK_SCENARIO_FULL_TREE==="1";
+// RULES.INI (ADR-0008). STOCK_SCENARIO_RULES_FIXTURE=1: the pack carries the
+// CI fixture (tools/content/rules.js fixture), so the expected values change.
+const rules=require("../../tools/content/rules.js");
+const rulesFixture=process.env.STOCK_SCENARIO_RULES_FIXTURE==="1";
+function checkRules(log){
+  const text=fs.readFileSync(path.join(root,"data","game","RULES.INI"),"utf8");
+  const shipped=fs.readFileSync(rules.source,"utf8");
+  if(rulesFixture===(text===shipped))
+    throw Error(rulesFixture?"STOCK_SCENARIO_RULES_FIXTURE=1 but the pack carries the shipped RULES.INI":
+      "The pack's RULES.INI differs from game/content/rules/RULES.INI (fixture pack without STOCK_SCENARIO_RULES_FIXTURE=1?)");
+  const overrides={};
+  // The full tech tree keeps the stock faction split (ADR-0008 addendum).
+  if(fullTreeMode)for(const k of rules.expected(text).keys())if(k.endsWith(".Owner"))overrides[k]=null;
+  const r=rules.checkLog(text,log,overrides);
+  console.log("RULES.INI read-back: "+r.checked+" values checked, rules applied="+r.applied+
+    (r.problems.length?"; problems:\n  "+r.problems.join("\n  "):""));
+  if(r.problems.length)throw Error("RULES.INI read-back failed: "+r.problems.join("; "));
+  return {checked:r.checked,applied:r.applied,fixture:rulesFixture};
+}
+function checkFixtureBuildLists(log){
+  const {section,value}=rules.FIXTURE.owner;
+  const lists=[...log.matchAll(/\[browser-event\] build-list when=(\w+) faction=(\w+) types=(\S*)/g)]
+    .map(m=>({when:m[1],faction:m[2],types:m[3].split(",").filter(Boolean)}));
+  const out={};
+  for(const when of process.env.STOCK_SCENARIO_SAVE==="1"?["start","load"]:["start"]){
+    const at=lists.filter(l=>l.when===when);
+    for(const faction of ["GoodGuy","BadGuy"]){
+      const last=at.filter(l=>l.faction===faction).pop();
+      if(!last)throw Error("No build-list when="+when+" faction="+faction+" line");
+      const has=last.types.includes(section);
+      if(has!==(faction===value))
+        throw Error("Fixture "+section+".Owner="+value+": "+faction+" build list "+(has?"has":"lacks")+" "+section+" ("+when+")");
+      out[when+"."+faction]=last.types.length;
+    }
+  }
+  return out;
+}
 const ROSTER=/\[browser-event\] roster mode=(\w+) buildable=(\d+)/g;
 async function setTechTree(page,on){
   await page.waitForFunction(()=>!document.getElementById("play-stock").disabled,null,{timeout:60000});
@@ -785,7 +822,7 @@ async function saveMatch(page,ctx){
   // 4. A page that reports another build refuses the save.
   await keepLog();
   const otherId="0123456789abcdef0123456789abcdef";
-  await page.addInitScript(id=>{window.WCTestArgs=["--save-id="+id];},otherId);
+  await page.addInitScript(id=>{window.WCTestArgs=(window.WCTestArgs||[]).concat(["--save-id="+id]);},otherId);
   await page.reload();
   const other=await startToMenu("refusal-menu");
   if(other.saveId!==otherId)throw Error("The test save id was not used: "+other.saveId);
@@ -928,7 +965,30 @@ async function main(){
       });
     });
     const winMode=process.env.STOCK_SCENARIO_WIN==="1";
-    if(winMode||cadenceMode)await page.addInitScript(()=>{window.WCTestArgs=["--browser-test-hooks"];});
+    // Init scripts run in order on every navigation; each appends its args.
+    const testArgs=[];
+    // M7a2: the computer's attacks are held (hook request 7) in every test
+    // whose subject is not the computer: the player's build, saves, input,
+    // settings and the soak. Only the matches that must end (ai-match,
+    // ai-matrix) see it attack; win-match strips it with request 1. With the
+    // tuned [AI] its first wave can come within three game minutes, which
+    // destroyed the player's yard mid-build in WebKit (run 47048951365).
+    const holdFireMode=!winMode&&process.env.STOCK_SCENARIO_REQUIRE_END!=="1";
+    if(winMode||cadenceMode||holdFireMode)testArgs.push("--browser-test-hooks");
+    // M7a2: a fixed skirmish seed (STOCK_SCENARIO_SEED, 1-65535) so a match
+    // can be replayed; the engine logs the seed of every match either way.
+    const seed=process.env.STOCK_SCENARIO_SEED;
+    if(seed){
+      if(!/^\d+$/.test(seed)||+seed<1||+seed>65535)throw Error("STOCK_SCENARIO_SEED must be 1-65535: "+seed);
+      testArgs.push("--seed="+seed);
+    }
+    // M7a2: the computer players' difficulty (easy, normal or hard).
+    const difficulty=process.env.STOCK_SCENARIO_DIFFICULTY;
+    if(difficulty){
+      if(!["easy","normal","hard"].includes(difficulty))throw Error("STOCK_SCENARIO_DIFFICULTY must be easy, normal or hard: "+difficulty);
+      testArgs.push("--difficulty="+difficulty);
+    }
+    if(testArgs.length)await page.addInitScript(args=>{window.WCTestArgs=(window.WCTestArgs||[]).concat(args);},testArgs);
     await page.goto("http://127.0.0.1:"+server.address().port+"/"+pagePath,
       {waitUntil:"domcontentloaded",timeout:90000});
     await page.waitForFunction(()=>document.body.dataset.runtime==="ready",null,{timeout:90000});
@@ -1090,10 +1150,17 @@ async function main(){
     // next try then found a construction yard where it looked for the MCV.
     const deployedLate=async()=>deployedRe.test(await logText());
     async function tryDeploy(x,y,cx,cy,site){
+      const before=(await logText()).length;
       await clickGame(x,y,"Deploy MCV",orderButton);
       const ok=await page.waitForFunction(re=>new RegExp(re).test(document.getElementById("log").textContent),
         deployedRe.source,{timeout:20000}).then(()=>true,()=>false);
-      audit.deployAttempts.push({site,at:[x,y],cell:[cx,cy],deployed:ok});
+      const attempt={site,at:[x,y],cell:[cx,cy],deployed:ok};
+      // The engine names each footprint cell that stopped the deploy
+      // (unit.cpp Try_To_Deploy); none means the click gave no deploy order.
+      if(!ok)attempt.blocked=[...(await logText()).slice(before).matchAll(
+        /\[browser-event\] deploy-blocked name=MCV cell=(\d+,\d+) reason=(\w+) by=(\S+) land=(-?\d+)/g)]
+        .map(m=>m[1]+":"+m[2]+(m[3]!=="-"?"("+m[3]+")":"")+":land"+m[4]);
+      audit.deployAttempts.push(attempt);
       return ok;
     }
     // Deploying needs a stationary MCV (Try_To_Deploy: no NavCom), so after
@@ -1155,8 +1222,11 @@ async function main(){
     // The hooks must be off unless this test asked for them (the win test,
     // or the controlled unload of STOCK_SCENARIO_UNLOAD_CADENCE).
     const hooksOn=(await logText()).includes("[browser-test] test hooks enabled");
-    const hooksWanted=winMode||cadenceMode;
+    const hooksWanted=winMode||cadenceMode||holdFireMode;
     if(hooksOn!==hooksWanted)throw Error("Test hooks are "+(hooksOn?"on":"off")+" but this test "+(hooksWanted?"needs":"does not use")+" them");
+    // M7 (ADR-0008 decision 7): RULES.INI applied with no errors, and every
+    // value the engine read back matches the file in the pack.
+    audit.rules=checkRules(await logText());
     // M6 soak (STOCK_SCENARIO_SOAK=1): engine memory every 30 s from the
     // start of the match to its end or the end of the observation, whichever
     // comes first. M4 budget: heap growth over a 10-minute match <= 5%.
@@ -1174,6 +1244,13 @@ async function main(){
         if(x.ended)soakDone=true;else soakSamples.push(x);
       }catch(e){}
     };
+    if(holdFireMode){
+      const since=(await logText()).length;
+      const res=await page.evaluate(()=>Module._Browser_Test_Request(7));
+      if(res!==1)throw Error("Hold-fire request was refused ("+res+")");
+      await page.waitForFunction(m=>document.getElementById("log").textContent.slice(m).includes("[browser-test] hold-fire on"),
+        since,{timeout:15000});
+    }
     if(soak){await page.evaluate(()=>{window.WCWatchdog.maxStallMs=0;});await soakSample();soakTimer=setInterval(soakSample,30000);if(soakTimer.unref)soakTimer.unref();}
     if(settingsMode)await settingsMatch(page,{clickGame,screenshot,logText,playerHouse,canvas});
     else if(process.env.STOCK_SCENARIO_SAVE==="1")await saveMatch(page,{clickGame,screenshot,logText,playerHouse,canvas});
@@ -1205,6 +1282,20 @@ async function main(){
       const e=await ended();
       audit.observed={minutes:Math.round((Date.now()-observeStart)/6000)/10,ended:!!e,result:e?e[1]:null};
       console.log("Observed: "+(e?"match ended ("+e[1]+") after ":"no match end within ")+audit.observed.minutes+" minutes");
+      // M7a2: the seed and the computer's attack decisions (house.cpp
+      // AI_Attack): wave=1 sent units to hunt, wave=0 only shuffled them.
+      const text=await logText();
+      const seedLine=/\[browser-event\] seed value=(\d+) source=(\w+)/.exec(text);
+      audit.observed.seed=seedLine?{value:+seedLine[1],source:seedLine[2]}:null;
+      audit.observed.difficulty=((/\[browser-event\] computer-difficulty value=(\w+)/.exec(text))||[])[1]||null;
+      const attacks=[...text.matchAll(/\[browser-event\] ai-attack house=(\S+) frame=(\d+) wave=(\d) forced=\d hunters=(\d+) next=(\d+)/g)]
+        // Only skirmish players (Multi1-6): the neutral and special houses
+        // also run AI_Attack, with nothing to send.
+        .filter(m=>/^Multi\d$/.test(m[1])&&m[1]!==playerHouse).map(m=>({frame:+m[2],wave:+m[3],hunters:+m[4],next:+m[5]}));
+      audit.observed.attacks={checks:attacks.length,waves:attacks.filter(a=>a.wave).length,
+        firstWaveFrame:(attacks.find(a=>a.wave)||{}).frame??null,
+        maxHunters:Math.max(0,...attacks.map(a=>a.hunters))};
+      console.log("Seed: "+JSON.stringify(audit.observed.seed)+"; computer difficulty: "+audit.observed.difficulty+"; computer attacks: "+JSON.stringify(audit.observed.attacks));
     }
     if(soak){
       clearInterval(soakTimer);
@@ -1223,6 +1314,13 @@ async function main(){
       if(minutes<10)throw Error("The soak needs 10 minutes of match; it covered "+audit.soak.matchMinutes);
       if(growth===null)throw Error("No heap samples were taken");
       if(growth>0.05)throw Error("Heap grew "+(growth*100).toFixed(1)+"% over the match (budget 5%)");
+    }
+    // ADR-0008 decision 8: the fixture's owner change shows in each
+    // faction's build list after the match starts and after a save loads.
+    if(rulesFixture){
+      // consoleLines spans the reload in the save flow; the DOM log does not.
+      audit.rules.buildLists=checkFixtureBuildLists(consoleLines.join("\n"));
+      console.log("Rules fixture build lists:",JSON.stringify(audit.rules.buildLists));
     }
     const end=await ended();
     if(observe&&process.env.STOCK_SCENARIO_REQUIRE_END==="1"){

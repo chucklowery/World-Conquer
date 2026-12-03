@@ -246,6 +246,7 @@ if(BUILD_VANILLATD)
             ${CMAKE_SOURCE_DIR}/browser/engine/ui_style.cpp
             ${CMAKE_SOURCE_DIR}/browser/engine/save_session.cpp
             ${CMAKE_SOURCE_DIR}/browser/engine/browser_pause.cpp
+            ${CMAKE_SOURCE_DIR}/browser/engine/type_rules.cpp
         )
         # Browser menu style and labels (ui_style.cpp).
         target_compile_definitions(VanillaTD PRIVATE WC_BROWSER_UI)
@@ -257,6 +258,9 @@ if(BUILD_VANILLATD)
         # M6: saves in skirmish, with the session block and build identity
         # (save_session.cpp; ADR-0007).
         target_compile_definitions(VanillaTD PRIVATE WC_SKIRMISH_SAVES)
+        # M7a: per-type balance values from the pack's RULES.INI
+        # (type_rules.cpp; ADR-0008). Native builds keep the compiled values.
+        target_compile_definitions(VanillaTD PRIVATE WC_TYPE_RULES)
         set_target_properties(VanillaTD PROPERTIES SUFFIX ".html")
         target_link_options(VanillaTD PRIVATE
             "--shell-file" "${CMAKE_SOURCE_DIR}/browser/engine/shell.html"

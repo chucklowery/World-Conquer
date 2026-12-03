@@ -97,3 +97,80 @@ simulation registry. Existing playable behavior is separately exercised by
   R07/R08/R00 must introduce and verify those gameplay semantics separately.
 - Use the art IDs, not legacy engine filenames, when coordinating the R00
   registry. Add explicit mapping during integration after review.
+
+## Faction design notes (M7a2, 2026-12-03)
+
+These notes are the starting point for M7b (roster phase 1). **Today the two
+factions are a mirror:** both build the same 14 objects at the same values,
+because the baseline `game/content/rules/RULES.INI` (ADR-0008) sets every
+roster type to `Owner=GoodGuy,BadGuy` at its compiled value, and
+`[GoodGuy]`/`[BadGuy]` biases are all 1. Aster players act as `GoodGuy` and
+Forge players as `BadGuy` (`house.cpp:245`). Each "proposed" line below is a
+direction to test in M7b, not a decision; the owner confirms it after the
+playtest.
+
+### Shared baseline (both factions, from `RULES.INI`)
+
+| Object | INI | Cost | Strength | Armour | Needs | Role today |
+| --- | --- | --- | --- | --- | --- | --- |
+| Construction Yard | FACT | 5000 | 800 | wood | none | Deployed from the base vehicle; builds structures |
+| Power Plant | NUKE | 300 | 400 | wood | none | +100 power |
+| Refinery | PROC | 2000 | 900 | wood | NUKE | Comes with a harvester and a Crystal Cart (ADR-0010) |
+| Barracks | PYLE | 300 | 800 | wood | NUKE | Rifle Squad |
+| Vehicle Factory | WEAP | 2000 | 400 | aluminum | PROC | Vehicles |
+| Guard Tower | GTWR | 500 | 400 | wood | PYLE | Chain gun, the only static defence |
+| Comms Center | HQ | 1000 | 1000 | wood | PROC | Radar |
+| Sandbag Wall / Concrete Wall | SBAG / BRIK | 50 / 100 | — | — | none | Walls |
+| Harvester | HARV | 1400 | 600 | aluminum | PROC | Crystal income |
+| Crystal Cart | TCAR | 800 | 350 | aluminum | PROC | Fast collector that rides with a harvester |
+| Rifle Squad | E1 | 100 | 50 | none | — | Anti-infantry |
+| Scout Car | JEEP | 400 | 150 | aluminum | — | Fast, machine gun |
+| Battle Tank | MTNK | 800 | 400 | steel | — | 105 mm gun, the main fighting unit |
+
+### Aster Expedition
+
+- **Identity (art, above):** light and mobile: split-foot rangers, a light
+  collecting pan, a swept rover nose; beacon and sun-sail architecture.
+- **Strengths (proposed):** speed, sight and economy. Faster scouts and
+  collectors; the Crystal Cart is the faction's signature, so Aster keeps it.
+- **Weaknesses (proposed):** lighter armour and structures; loses a straight
+  tank-for-tank fight.
+- **Signature units (proposed):** Scout Car, Crystal Cart; a light
+  anti-armour infantry in M7b.
+- **Data to try first:** `[GoodGuy] Groundspeed` above 1 and `Armor` below 1,
+  or per-type `Speed`/`Strength` on JEEP and MTNK; `Owner=GoodGuy` on the
+  types only Aster should build.
+
+### Forge Compact
+
+- **Identity (art, above):** heavy and armoured: visored, shielded guards, a
+  tracked hopper, an anvil assault hull; citadel, smelter and hammer works.
+- **Strengths (proposed):** armour, firepower and static defence; holds
+  ground well.
+- **Weaknesses (proposed):** slow, and a slower economy if it gives up the
+  cart (M7b decides; see below).
+- **Signature units (proposed):** Battle Tank, Guard Tower; a heavy
+  anti-infantry unit in M7b.
+- **Data to try first:** `[BadGuy] FirePower` or `Armor` above 1 and
+  `Groundspeed` below 1, or per-type values; `Owner=BadGuy` on Forge-only
+  types.
+
+### The Crystal Cart (both factions today)
+
+The reworked cart (ADR-0010 addendum) carries most of the computer's income:
+59–90% of its refinery unloads in the runs read for next-steps section 2.4.
+Whether both factions keep it is M7b's first roster decision. If only Aster
+keeps it, Forge needs compensation (a cheaper refinery, or a larger
+harvester `Capacity`) or the balance harness will show it at once. The
+balance harness (M7c) should report income with and without carts.
+
+### What the computer builds
+
+The stock skirmish AI picks buildings from fixed categories (`house.cpp`,
+`Expert_AI`): power, refinery, barracks, vehicle factory, and defences, with
+guard towers as half of its base (`[AI] DefenseRatio=.5`). In every run read
+for next-steps section 2.5 it **never built the Comms Center or walls**.
+They are the human player's alone, so they cannot be read as balanced from
+AI-only matches, and a faction note that leans on walls or radar must not
+assume the computer uses them. Making the computer build them is an engine
+change, outside `RULES.INI`.
