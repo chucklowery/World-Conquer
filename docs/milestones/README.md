@@ -9,7 +9,7 @@ how to carry out a session.
 | File | What it is |
 | --- | --- |
 | [`AGENT_GUIDE.md`](AGENT_GUIDE.md) | Shared context, hard rules, build/test commands, code map, PR and report format. **Include it in every session.** |
-| [`M6-M7-next-steps.md`](M6-M7-next-steps.md) | **Current status and order of work** (2026-12-02): M6 close-out, M7a and the rest of M7, with session prompts |
+| [`M6-M7-next-steps.md`](M6-M7-next-steps.md) | **Current status and order of work** (2026-12-03): findings at `6d1f793`, M7a as two sessions (M7a1, M7a2) and the rest of M7, with session prompts |
 | [`M6-M7-readiness-review.md`](M6-M7-readiness-review.md) | M6 and M7 design reference (2026-12-01): saves, input, settings, balance data, harness, maps and campaign, with proposed sessions |
 | [`M1-engine-in-browser.md`](M1-engine-in-browser.md) | M1 as a single-session plan (Phases 0–9) and its exit gate (done) |
 | [`M2-original-data-pack.md`](M2-original-data-pack.md) | M2 as four sessions (M2a: Phases 0–3, M2b: 4–6, M2c: 7–8, M2d: 9–10), with session gates and the exit gate (done) |
@@ -23,10 +23,12 @@ how to carry out a session.
 | Open | **HD** sprites: 8 of 9 items done. Left: frame time with full redraws in three browsers, and the owner's side-by-side sign-off | Roadmap HD section; the sign-off joins the playtest |
 | Done | **M6** saves, input, tab pause, settings, right-click orders | Merged: [PR #82](https://github.com/chucklowery/World-Conquer/pull/82). CI gate evidenced; player gate waits for the playtest |
 | Done | **Crystal Cart** (ADR-0010) | Merged: [PR #83](https://github.com/chucklowery/World-Conquer/pull/83); guarded and recorded in the M6 close-out |
-| Now | **M6 close-out**: M6 evidence, Crystal Cart guard and ADR, naming fixes, heap reporting, docs and playtest form | Next-steps section 4, step 3 |
-| Owner | **Playtest**: the M5 and M6 player gates and the HD sign-off, in one session | `docs/browser/PLAYTESTS.md` |
-| Next | **M7a**: `RULES.INI` per-type overrides (ADR-0008), the AI fix, difficulty evidence | Approved to start before the playtest (2026-12-02). Next-steps section 4, step 4 |
-| Then | **M7b → M7f**: roster phase 1, balance harness, maps 4–5, campaign, accessibility | Readiness review section 5.6, as amended by next-steps section 4, step 6. Order set by the playtest |
+| Done | **M6 close-out**: M6 evidence, Crystal Cart guard and ADR, naming fixes, heap reporting, docs and playtest form | Merged: [PR #84](https://github.com/chucklowery/World-Conquer/pull/84) |
+| Done | **Owner session follow-ups**: comms centre and walls in the roster (14 objects), full tech tree switch, saves keep their tech tree, Crystal Cart rework | Merged: [PR #85](https://github.com/chucklowery/World-Conquer/pull/85). Feedback only; it does not count toward a player gate |
+| Owner | **Re-run MinGW** at `6d1f793` (cancelled by a stuck package mirror), then the **playtest**: the M5 and M6 player gates and the HD sign-off, in one session | Next-steps section 4, steps 1–2; `docs/browser/PLAYTESTS.md` |
+| Now | **M7a1**: `RULES.INI` per-type overrides (ADR-0008), with an addendum so faction ownership survives the roster switch | Approved to start before the playtest (2026-12-02). Next-steps section 4, step 3 (proposed split) |
+| Next | **M7a2**: the AI stall (instrument, seeded baseline, `[AI]` tuning), the soak off the AI, difficulty evidence, faction notes | After M7a1 merges. Next-steps sections 2.1 and 4, step 3 |
+| Then | **M7b → M7f**: roster phase 1, balance harness, maps 4–5, campaign, accessibility | Readiness review section 5.6, as amended by next-steps section 4, step 5. Order set by the playtest |
 | Any time | **S1**: multiplayer spike | Roadmap S1; independent |
 
 **Review and merge each PR before starting the next session in its own
@@ -37,10 +39,10 @@ builds on them.
 ## How to start a session
 
 Give the agent repository access (`chucklowery/World-Conquer`) and send the
-prompt for that session from section 6 of
-[`M6-M7-next-steps.md`](M6-M7-next-steps.md). For M7 sessions after M7a, use
-the template in section 7 of the readiness review with `<S>` replaced by the
-session.
+prompt for that session from section 5 of
+[`M6-M7-next-steps.md`](M6-M7-next-steps.md) (M7a1 and M7a2). For M7
+sessions after M7a, use the template in section 7 of the readiness review
+with `<S>` replaced by the session.
 
 If a session is interrupted, resume with: "Continue session <S>. Read its
 session log and the PR first, then carry on from the first item not marked
