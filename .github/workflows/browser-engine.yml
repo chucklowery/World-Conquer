@@ -689,6 +689,8 @@ jobs:
           pattern: ai-matrix-row-*
           path: build/ai-matrix
       - name: Summarise and check the M7a2 gate (every match ends within 30 minutes)
+        # shell: bash sets pipefail, so the tee does not hide a failed gate.
+        shell: bash
         run: node browser/engine/ai-matrix-summary.js build/ai-matrix 30 | tee -a "$GITHUB_STEP_SUMMARY"
 
   # M3: an automated win. The CI-only test hook (browser/engine/test_hooks.cpp,
