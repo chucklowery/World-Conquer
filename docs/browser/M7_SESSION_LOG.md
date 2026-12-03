@@ -171,3 +171,50 @@ and `win-match`.
 
 **Still to do for the gate:** three green `vanilla` runs after merge (the
 owner's merge; keep the 45-minute limit in `ai-match`).
+
+**Hold fire, checked** ([run 47051676563](https://github.com/chucklowery/World-Conquer/actions/runs/47051676563)
+at `48b67ee`): every regular job passed, including `stock-scenario` and
+`browser-reach` in Firefox and WebKit, which had failed under the tuned
+`[AI]` without it.
+
+**Difficulty evidence** (same run; 2 seeds per map, tuned `[AI]`).
+
+| Computer house difficulty | Matches | Ended | Mean minutes | Mean built | Mean waves |
+| --- | --- | --- | --- | --- | --- |
+| `easy` | 6 | 6 | 8.4 | 11.2 | 1.7 |
+| `normal` (tuned matrix) | 15 | 15 | 9.9 | 11.9 | 1.9 |
+| `hard` | 6 | 6 | 12.4 | 12.7 | 2.2 |
+
+The levels differ measurably, and in the engine's direction: a difficulty
+section describes the game for the house that has it (`Assign_Handicap`,
+`house.cpp:240`), so a computer at `easy` gets `[Easy]` (firepower 1.1,
+build time .6, cost .8) and is the strongest. The stock menu gives a player
+who picks "easy" a computer at `DIFF_HARD` (`init.cpp:945`); the skirmish
+option the roadmap asks for (M7, AI difficulty) must map the same way.
+Recorded in `test_hooks.h`.
+
+**Native CI.** Linux and MinGW green at `20dd626` and `815e7c4`. Windows
+failed three times, each at the step that downloads SDL2 from libsdl.org
+(connection timed out), before any compiling; `vanilla`'s last Windows run
+(`6d1f793`) was green. To re-run once libsdl.org answers.
+
+**Session report (AGENT_GUIDE section 6).**
+
+- Gate, matrix part: **met**, 15 of 15 within 30 minutes (run 47048951365).
+  Gate, vanilla part: three green `vanilla` runs, after the owner merges.
+- `[AI]` tuning is data only: `AttackInterval=1`, `AttackDelay=2`,
+  `DefenseRatio=.25`. The one-in-three attack roll and the 75% join chance
+  are engine constants and were not changed.
+- Soak off the AI: done (hold fire); soak green at 18.3 minutes, 0.0% heap
+  growth, longest stall 0 ms.
+- Difficulty evidence: done (table above).
+- Foundry edge start: pinned in `test-deploy-sites.js`; cause not named
+  (screenshots unreachable from here). The engine now logs why a player
+  deploy fails, including "moving" and "rotating"; a WebKit run showed
+  three failed deploys with no footprint block, which those reasons should
+  explain next time.
+- Faction notes: `R05_ORIGINAL_FACTIONS.md`, with the cart (85% of the
+  computer's unloads in the local tuned run) and the computer never
+  building the comms centre or walls.
+- Flake seen once: `settings-match` at `9be3a13` (box-selected group gave
+  no right-click order, corner start); green in the two runs after.

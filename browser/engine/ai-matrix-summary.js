@@ -58,7 +58,8 @@ function main(){
   }
   const errors=rows.filter(r=>r.error);
   if(errors.length)console.log("\n"+errors.map(r=>`- ${r.name}: ${r.error}`).join("\n"));
-  if(!g.length||!g.every(pass))process.exitCode=1;
+  // A run of easy and hard only has nothing to gate.
+  if(!rows.length||!g.every(pass))process.exitCode=1;
   // Difficulty evidence: the same maps and seeds at each level.
   const levels=[...new Set(rows.filter(r=>!r.missing).map(r=>r.difficulty))];
   if(levels.length>1){

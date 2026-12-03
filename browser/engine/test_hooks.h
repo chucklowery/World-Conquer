@@ -20,6 +20,10 @@ unsigned Browser_Test_Seed();
 // (a DiffType), or -1 when absent, and then the engine's default (normal)
 // stands. Applied by Init_Random() with the seed; difficulty evidence only,
 // until the skirmish dialog offers a choice (roadmap M7, AI difficulty).
+// It is the computer house's own level: a house at DIFF_EASY gets the
+// [Easy] biases and has the easy time (it is the strongest computer). The
+// stock menu gives a player who picks "easy" a computer at DIFF_HARD
+// (init.cpp Select_Game), and a player-facing option must do the same.
 int Browser_Test_Difficulty();
 
 // Request 7: true once the test asked computer houses to stop attacking
