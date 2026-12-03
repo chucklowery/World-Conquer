@@ -967,10 +967,14 @@ async function main(){
     const winMode=process.env.STOCK_SCENARIO_WIN==="1";
     // Init scripts run in order on every navigation; each appends its args.
     const testArgs=[];
-    // The soak holds the computer's attacks (hook request 7), so its ten
-    // minutes of match do not depend on how fast the computer wins (M7a2).
-    const soakMode=process.env.STOCK_SCENARIO_SOAK==="1";
-    if(winMode||cadenceMode||soakMode)testArgs.push("--browser-test-hooks");
+    // M7a2: the computer's attacks are held (hook request 7) in every test
+    // whose subject is not the computer: the player's build, saves, input,
+    // settings and the soak. Only the matches that must end (ai-match,
+    // ai-matrix) see it attack; win-match strips it with request 1. With the
+    // tuned [AI] its first wave can come within three game minutes, which
+    // destroyed the player's yard mid-build in WebKit (run 47048951365).
+    const holdFireMode=!winMode&&process.env.STOCK_SCENARIO_REQUIRE_END!=="1";
+    if(winMode||cadenceMode||holdFireMode)testArgs.push("--browser-test-hooks");
     // M7a2: a fixed skirmish seed (STOCK_SCENARIO_SEED, 1-65535) so a match
     // can be replayed; the engine logs the seed of every match either way.
     const seed=process.env.STOCK_SCENARIO_SEED;
@@ -1218,7 +1222,7 @@ async function main(){
     // The hooks must be off unless this test asked for them (the win test,
     // or the controlled unload of STOCK_SCENARIO_UNLOAD_CADENCE).
     const hooksOn=(await logText()).includes("[browser-test] test hooks enabled");
-    const hooksWanted=winMode||cadenceMode||soakMode;
+    const hooksWanted=winMode||cadenceMode||holdFireMode;
     if(hooksOn!==hooksWanted)throw Error("Test hooks are "+(hooksOn?"on":"off")+" but this test "+(hooksWanted?"needs":"does not use")+" them");
     // M7 (ADR-0008 decision 7): RULES.INI applied with no errors, and every
     // value the engine read back matches the file in the pack.
@@ -1240,7 +1244,7 @@ async function main(){
         if(x.ended)soakDone=true;else soakSamples.push(x);
       }catch(e){}
     };
-    if(soak){
+    if(holdFireMode){
       const since=(await logText()).length;
       const res=await page.evaluate(()=>Module._Browser_Test_Request(7));
       if(res!==1)throw Error("Hold-fire request was refused ("+res+")");

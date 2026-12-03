@@ -73,7 +73,7 @@ These are source-audited rendering rules for the [representative roster](../../g
 **Source evidence:**
 
 - [`tiberiandawn/udata.cpp:264`](../../tiberiandawn/udata.cpp#L264) — `static UnitTypeClass const UnitMTank(UNIT_MTANK`
-- [`tiberiandawn/unit.cpp:2287`](../../tiberiandawn/unit.cpp#L2287) — `shapenum = TechnoClass::BodyShape[tfacing] + 32;`
+- [`tiberiandawn/unit.cpp:2299`](../../tiberiandawn/unit.cpp#L2299) — `shapenum = TechnoClass::BodyShape[tfacing] + 32;`
 
 **Frame indexing rules:**
 

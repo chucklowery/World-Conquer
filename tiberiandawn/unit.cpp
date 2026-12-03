@@ -1684,6 +1684,18 @@ bool UnitClass::Goto_Clear_Spot(void)
 bool UnitClass::Try_To_Deploy(void)
 {
     Validate();
+#ifdef __EMSCRIPTEN__
+    // Test log (M7a2): a deploy order the MCV cannot act on yet (it is still
+    // driving or turning), which otherwise fails without a word.
+    if (*this == UNIT_MCV && PlayerPtr == House && (Target_Legal(NavCom) || IsRotating)) {
+        std::printf("[browser-event] deploy-blocked name=%s cell=%d,%d reason=%s by=- land=-1\n",
+                    Class->IniName,
+                    (int)Cell_X(Coord_Cell(Coord)),
+                    (int)Cell_Y(Coord_Cell(Coord)),
+                    IsRotating ? "rotating" : "moving");
+        std::fflush(stdout);
+    }
+#endif
     if (!Target_Legal(NavCom) && !IsRotating) {
         if (*this == UNIT_MCV) {
 
