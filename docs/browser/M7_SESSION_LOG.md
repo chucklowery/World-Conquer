@@ -144,3 +144,30 @@ so a seed replays a match only on the same machine and timing.
 minutes; 6 attack decisions, 3 waves of up to 13 units, first wave at 3
 game minutes; 11 buildings, 27% towers, 10 kills. Crystal Carts made 160 of
 the computer's 188 refinery unloads (85%).
+
+**Tuned `[AI]`** ([run 47048951365](https://github.com/chucklowery/World-Conquer/actions/runs/47048951365)
+at `e6409bc`; same maps, seeds and difficulty). **15 of 15 matches ended
+within 30 minutes** (the M7a2 matrix gate).
+
+| Map | Seed 1101 | 2202 | 3303 | 4404 | 5505 | Tower share | Waves | First wave (game min) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Foundry Test Range | 11.8 | 9.7 | 10.1 | 9.8 | 13.3 | 27–31% | 1–3 | 2.9–6.2 |
+| Crossroads | 7.6 | 11.8 | 13.8 | 5.8 | 8.8 | 25–29% | 1–2 | 3.2–9.7 |
+| Long Valley | 7.8 | 6.0 | 13.2 | 8.6 | 9.9 | 22–31% | 2–3 | 3.2–10.1 |
+
+Baseline against tuned: 6.3–35.8 minutes (median 13.9) became 5.8–13.8
+(median 9.8); guard towers went from about half the computer's base to a
+quarter; it built 8–15 buildings instead of 8–35. Kills stayed at 8–13 (the
+idle player's starting units and base). Everything here was reached through
+`[AI]` keys; no engine behaviour changed.
+
+**Consequence for the other tests.** With the first wave within three game
+minutes, the computer now attacks while the slower test flows are still
+building: in the same run `stock-scenario` ("JEEP was not produced", its
+rifle squad killed by the computer) and WebKit `browser-reach` (the yard
+destroyed while placing the factory) failed. `48b67ee` holds the
+computer's fire (request 7) in every test except the matches that must end
+and `win-match`.
+
+**Still to do for the gate:** three green `vanilla` runs after merge (the
+owner's merge; keep the 45-minute limit in `ai-match`).
