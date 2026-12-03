@@ -40,7 +40,8 @@ for(const a of catalog.assets.filter(a=>["effect","projectile"].includes(a.categ
 const req=JSON.parse(fs.readFileSync(path.join(root,"game/content/pack/requirements.json"),"utf8"));
 const min=new Map(req.files.filter(f=>f.contract&&Number.isInteger(f.contract.minFrames)).map(f=>[f.name.toUpperCase(),f.contract.minFrames]));
 const sizes={"FACT.SHP":[72,48],"NUKE.SHP":[48,48],"PROC.SHP":[72,72],"PYLE.SHP":[48,48],"WEAP.SHP":[72,72],
-  "WEAP2.SHP":[72,48],"GTWR.SHP":[24,24],"MTNK.SHP":[32,32],"JEEP.SHP":[32,32],"HARV.SHP":[32,32],"TCAR.SHP":[32,32],"MCV.SHP":[32,32],"E1.SHP":[24,24]};
+  "WEAP2.SHP":[72,48],"GTWR.SHP":[24,24],"MTNK.SHP":[32,32],"JEEP.SHP":[32,32],"HARV.SHP":[32,32],"TCAR.SHP":[32,32],"MCV.SHP":[32,32],"E1.SHP":[24,24],
+  "HQ.SHP":[48,48],"HQMAKE.SHP":[48,48],"SBAG.SHP":[24,24],"BRIK.SHP":[24,24]};
 for(const [name,frames] of Object.entries(roster)){
   if(min.has(name))assert.ok(frames.length>=min.get(name),name+" has "+frames.length+" frames; the engine uses "+min.get(name));
   if(sizes[name])for(const f of frames)assert.deepEqual([f.width,f.height],sizes[name],name+" frame size");
@@ -49,7 +50,12 @@ for(const [name,frames] of Object.entries(roster)){
     assert.equal(f.pixels.length,f.width*f.height);
     assert.ok(f.pixels.every(p=>p<32||p>38),name+" uses a colour-cycling index");
   }
-  if(!/MAKE|ICNH|WEAP2/.test(name)&&!effectNames.has(name))assert.ok(frames[0].pixels.some(p=>p>=176&&p<=191),name+" shows house colour (remap band)");
+  // Walls are exempt: once built they are overlays, which belong to no house
+  // and are drawn without a remap table (cell.cpp:1079).
+  if(!/MAKE|ICNH|WEAP2/.test(name)&&!effectNames.has(name)&&!["SBAG.SHP","BRIK.SHP"].includes(name))
+    assert.ok(frames[0].pixels.some(p=>p>=176&&p<=191),name+" shows house colour (remap band)");
+  if(["SBAG.SHP","BRIK.SHP"].includes(name))
+    assert.ok(frames.every(f=>f.pixels.every(p=>p<176||p>191)),name+": an overlay wall has no house, so no remap colour");
 }
 // Shroud edge: only clear, the two working ShadowTrans colours and black.
 assert.equal(roster["SHADOW.SHP"].length,48);
@@ -57,6 +63,17 @@ for(const f of roster["SHADOW.SHP"])assert.ok(f.pixels.every(p=>[0,12,15,16].inc
 assert.equal(roster["E1.SHP"].length,532);
 assert.equal(roster["HARV.SHP"].length,68);
 assert.equal(roster["TCAR.SHP"].length,96);
+// Comms centre, sandbag and concrete walls (owner playtest, 2026-12-02):
+// idle 16 + damaged 16; walls 16 connections x damage stages (1 and 3).
+assert.equal(roster["HQ.SHP"].length,32);
+assert.equal(roster["SBAG.SHP"].length,16);
+assert.equal(roster["BRIK.SHP"].length,48);
+for(const n of ["HQICNH.SHP","SBAGICNH.SHP","BRIKICNH.SHP","HQMAKE.SHP"])assert.ok(roster[n],n+" is built");
+// The dish turns: idle frames differ; each wall connection draws differently.
+assert.notDeepEqual(roster["HQ.SHP"][0].pixels,roster["HQ.SHP"][4].pixels,"comms centre dish turns");
+for(const name of ["SBAG.SHP","BRIK.SHP"])
+  assert.equal(new Set(roster[name].slice(0,16).map(f=>f.pixels.join(","))).size,16,name+": every connection draws differently");
+for(let i=0;i<16;i++)assert.notDeepEqual(roster["BRIK.SHP"][i].pixels,roster["BRIK.SHP"][32+i].pixels,"concrete wall shows damage");
 assert.ok(roster["TCARICNH.SHP"]);
 for (let facing=0;facing<32;facing++) {
   const cart=roster["TCAR.SHP"];

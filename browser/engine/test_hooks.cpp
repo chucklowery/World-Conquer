@@ -29,6 +29,17 @@
 //     the next frame, logs how many there are and how many are on screen, so
 //     the test can box-select them. They start around the MCV's spawn cell,
 //     which the test may have driven away from before deploying.
+//   Unload cadence (ADR-0010: a full cart unloads in 20 refinery bails, a
+//   full harvester in 28). A cart takes crystal from any harvester next to
+//   it, even one waiting by a busy refinery, so the harvester is measured
+//   with the carts held:
+//   request 4 ("full carts"): every Crystal Cart of the player that is out
+//     collecting and not docking gets a full load (28 steps) and drives home.
+//   request 5 ("hold carts, full harvesters"): the player's carts that are
+//     not docking sleep where they are; every harvester of the player that is
+//     out harvesting and not docking gets a full load.
+//   request 6 ("release carts"): sleeping carts go back to collecting.
+//   Each logs the units it changed.
 //
 // The test then destroys the last building with real units and real input,
 // so the engine's own defeat check, win screen and restart all run.
@@ -44,7 +55,7 @@
 
 namespace {
 bool enabled = false;
-int pending = 0;          // 0 none, 1 reduce, 2 show, 3 units
+int pending = 0; // 0 none, 1 reduce, 2 show, 3 units, 4-6 unload cadence
 bool reportNextFrame = false;
 bool reportUnitsNextFrame = false;
 BuildingClass* target = nullptr;
@@ -187,7 +198,7 @@ int Player_Units(FootClass** out, int max)
 
 extern "C" EMSCRIPTEN_KEEPALIVE int Browser_Test_Request(int request)
 {
-    if (!enabled || request < 1 || request > 3)
+    if (!enabled || request < 1 || request > 6)
         return 0;
     pending = request;
     return 1;
@@ -262,6 +273,37 @@ void Browser_Test_Hooks_Frame()
             Map.Flag_To_Redraw(true);
         }
         reportUnitsNextFrame = true;
+    } else if (request >= 4 && request <= 6) {
+        int changed = 0;
+        for (int i = 0; i < Units.Count(); i++) {
+            UnitClass* u = Units.Ptr(i);
+            if (!u->IsActive || u->IsInLimbo || u->House != PlayerPtr || u->In_Radio_Contact())
+                continue;
+            const bool cart = Is_Crystal_Cart(u->Class->Type);
+            if (!cart && *u != UNIT_HARVESTER)
+                continue;
+            if (request == 6) {
+                if (cart && u->Mission == MISSION_SLEEP) {
+                    u->Assign_Mission(MISSION_HARVEST);
+                    printf("[browser-event] test-cart-release id=%d\n", (int)u->As_Target());
+                    changed++;
+                }
+            } else if (request == 5 && cart) {
+                if (u->Mission != MISSION_SLEEP) {
+                    u->Assign_Destination(TARGET_NONE);
+                    u->Assign_Mission(MISSION_SLEEP);
+                    printf("[browser-event] test-cart-hold id=%d\n", (int)u->As_Target());
+                    changed++;
+                }
+            } else if (u->Mission == MISSION_HARVEST && cart == (request == 4)) {
+                u->Tiberium = UnitTypeClass::STEP_COUNT;
+                u->Mark(MARK_CHANGE);
+                printf("[browser-event] test-full-load unit=%s id=%d\n", u->Class->IniName, (int)u->As_Target());
+                changed++;
+            }
+        }
+        printf("[browser-event] test-request request=%d changed=%d\n", request, changed);
+        fflush(stdout);
     }
 }
 #endif

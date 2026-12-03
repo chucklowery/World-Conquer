@@ -98,6 +98,7 @@ body.play-view>*:not(#play-view){display:none!important}
 <option value="50">50%</option>
 </select></label>
 <label class="check"><input type="checkbox" id="set-hd"> High-resolution sprites</label>
+<label class="check"><input type="checkbox" id="set-techtree"> Full tech tree (for testing: every structure and unit, each faction its own; those without final art draw as wireframe placeholders). A saved match keeps the tech tree it was played with.</label>
 </div>
 <h3>Keys</h3>
 <p class="note">Click a key, then press the new one (Esc cancels). Groups: <kbd>Ctrl</kbd>+number creates a group and the number selects it; where the browser keeps <kbd>Ctrl</kbd>+number for its tabs, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+number creates the group too.</p>
@@ -139,8 +140,11 @@ body.play-view>*:not(#play-view){display:none!important}
 <li><b>Barracks</b>: trains Rifle Squads.</li>
 <li><b>Vehicle Factory</b>: builds Scout Cars, Battle Tanks, Harvesters and Crystal Carts.</li>
 <li><b>Guard Tower</b>: a fixed gun post that defends your base.</li>
+<li><b>Comms Center</b>: switches on the radar map in the sidebar while your power holds; needs a Refinery.</li>
+<li><b>Sandbag Wall</b>: a cheap low wall that blocks vehicles and infantry; build lengths of it to channel attackers.</li>
+<li><b>Concrete Wall</b>: a stronger wall that takes much more fire before it breaks.</li>
 <li><b>Harvester</b>: gathers crystal and brings it to the Refinery.</li>
-<li><b>Crystal Cart</b>: automatically collects crystal from a nearly full Harvester and delivers it to the Refinery. It resumes shuttle duty after Stop or a completed move order.</li>
+<li><b>Crystal Cart</b>: follows the nearest Harvester, takes its crystal and unloads at the Refinery faster than a Harvester. It resumes shuttle duty after Stop or a completed move order.</li>
 <li><b>Rifle Squad</b>: cheap infantry, good against other infantry.</li>
 <li><b>Scout Car</b>: fast and lightly armed; good for scouting.</li>
 <li><b>Battle Tank</b>: slow, armoured and strong against vehicles and buildings.</li>
@@ -863,6 +867,7 @@ body.play-view>*:not(#play-view){display:none!important}
   const setScrollValue = document.getElementById("set-scroll-value");
   const setSize = document.getElementById("set-size");
   const setHd = document.getElementById("set-hd");
+  const setTechTree = document.getElementById("set-techtree");
   const setKeys = document.getElementById("set-keys");
   const setReset = document.getElementById("set-reset");
   let capturing = null;
@@ -875,6 +880,7 @@ body.play-view>*:not(#play-view){display:none!important}
     setScroll.value = String(7 - rate);
     setScrollValue.textContent = "Speed " + setScroll.value + " of 7";
     setHd.checked = Number(iniGet(ini, "Video", "HDScale", 2)) !== 1;
+    setTechTree.checked = /^(1|yes|true)$/i.test(iniGet(ini, "Options", "FullTechTree", "no"));
     setKeys.replaceChildren();
     for (const [name, label, fallback] of KEY_ACTIONS) {
       const value = Number(iniGet(ini, "SDLHotkeys", name, SCANCODES[fallback]));
@@ -892,7 +898,7 @@ body.play-view>*:not(#play-view){display:none!important}
       setKeys.append(row);
     }
     const locked = started && document.body.dataset.mode === "game";
-    for (const el of [setOrders, setScroll, setHd, setReset, ...setKeys.querySelectorAll("button")]) el.disabled = locked;
+    for (const el of [setOrders, setScroll, setHd, setTechTree, setReset, ...setKeys.querySelectorAll("button")]) el.disabled = locked;
   }
   function changeSettings(change) {
     if (!Module.FS || (started && document.body.dataset.mode === "game")) return;
@@ -900,14 +906,15 @@ body.play-view>*:not(#play-view){display:none!important}
     change(ini);
     iniWrite(ini);
     syncUser(false).catch(() => {});
-    report("[browser-event] settings-saved " + [...(ini.get("Options") || new Map())].filter(([k]) => /RightClickOrders|ScrollRate/.test(k)).map(e => e.join("=")).join(" "));
+    report("[browser-event] settings-saved " + [...(ini.get("Options") || new Map())].filter(([k]) => /RightClickOrders|ScrollRate|FullTechTree/.test(k)).map(e => e.join("=")).join(" "));
     renderSettings();
   }
   setOrders.addEventListener("change", () => changeSettings(ini => iniSet(ini, "Options", "RightClickOrders", setOrders.value === "right" ? "yes" : "no")));
   setScroll.addEventListener("input", () => changeSettings(ini => iniSet(ini, "Options", "ScrollRate", 7 - Number(setScroll.value))));
   setHd.addEventListener("change", () => changeSettings(ini => iniSet(ini, "Video", "HDScale", setHd.checked ? 2 : 1)));
+  setTechTree.addEventListener("change", () => changeSettings(ini => iniSet(ini, "Options", "FullTechTree", setTechTree.checked ? "yes" : "no")));
   setReset.addEventListener("click", () => changeSettings(ini => {
-    for (const [section, key] of [["Options","RightClickOrders"],["Options","ScrollRate"],["Video","HDScale"]])
+    for (const [section, key] of [["Options","RightClickOrders"],["Options","ScrollRate"],["Options","FullTechTree"],["Video","HDScale"]])
       if (ini.has(section)) ini.get(section).delete(key);
     ini.delete("SDLHotkeys");
   }));

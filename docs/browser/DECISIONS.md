@@ -233,6 +233,41 @@ off, outside the minimum roster). Native builds keep the stock dialog. The
 dialog prints its button and list positions (`[browser-event]
 skirmish-dialog`) so the browser tests click the real controls.
 
+### Addendum (2026-12-02): comms centre and walls; full tech tree switch
+The owner's playtest found the game hard to judge without the radar and
+walls, which change how a match plays. The owner chose final art for the
+three structures plus a test switch for the rest of the tree.
+- **Roster.** The comms centre (`HQ`, which switches the sidebar radar on),
+  the sandbag wall (`SBAG`) and the concrete wall (`BRIK`) join
+  `RosterBuildings` in `roster.cpp`, each with final art
+  (`tools/content/art/models.js`: `commsCenter`, `sandbagWall`,
+  `concreteWall`), HD sheets and cameos. Stock rules stand: the comms centre
+  needs a refinery and drains 40 power; walls are built as structures and
+  become ownerless overlays (`cell.cpp` `Wall_Update`), so their art carries
+  no house colour. The roster is now fourteen objects the player can name.
+  The engine's foundation for the comms centre (`ComList`) occupies its
+  north-west, south-west and south-east cells; the north-east cell is
+  overlap only, so its art keeps that corner bare and the radar tower stands
+  in the north-west cell.
+- **Full tech tree.** `[Options] FullTechTree` in `conquer.ini`, set from
+  the play view's Settings and off by default, makes
+  `Browser_Apply_Roster()` keep the stock tech tree and its faction split
+  (Aster builds the stock "good guy" types, Forge the "bad guy" ones; the
+  owner chose the split). Types without final art draw their wireframe
+  placeholders. Every CI match job fails on a wireframe draw, so CI never
+  turns it on; `settings-match` checks that the switch writes the file both
+  ways and that the engine reads it. The other `WC_MINIMUM_ROSTER` limits
+  (starting units, crews, no crates) still apply.
+- **Saves keep their tech tree.** The type tables are not part of a save,
+  so the mode is: `roster.cpp` keeps the stock build rules and can switch
+  either way (`Browser_Set_Roster`), the save session block (ADR-0007,
+  block version 2) records the mode in force, and a load restores it,
+  whatever Settings say then. A new match takes the Settings value
+  (`Select_Game`, `init.cpp`). `save-match` loads a minimum-roster save on a
+  page started with the switch on; `save-tree-match` starts with the switch
+  on, saves, turns it off and loads; both check the restored mode and the
+  count of buildable types (`[browser-event] roster mode=... buildable=...`).
+
 ## ADR-0006: HD sprite layer over the 640x400 engine
 **Status:** Accepted on 2026-11-27 (owner chose option 3 of the M5 resolution
 review). Roadmap: HD track.
@@ -724,3 +759,37 @@ platform or a data format" rule, made by the owner.
   cart.
 - The harvest economy changed before any measurement. The M7 balance harness
   covers it; until then, record any observation in the faction notes.
+
+### Addendum (2026-12-02): follow the nearest harvester; faster unloading
+The owner's playtest asked for two changes, both under `WC_CRYSTAL_CART`:
+- **No 75% threshold.** A cart follows the nearest of its house's
+  harvesters at any load (`Cart_Pick_Harvester`: one no other cart follows
+  first, then one carrying crystal, then the nearest) and takes crystal from
+  any harvester within a cell and a half of it, not only the one it
+  follows. It re-chooses only between moves, so its path is not cut short.
+  It goes home when full, or when it carries crystal and no harvester is
+  left to follow. A harvester with a cart in attendance fills, and drives
+  home, less often; how much of the hauling the carts take is for the M7
+  balance harness to measure.
+- **1.4x unloading.** At the refinery a cart unloads 7 load steps for every
+  5 of the refinery's unloading cycles, where a harvester unloads 5
+  (`BuildingClass::Mission_Harvest`): a bail taken at a load of 0 or 3
+  modulo 7 moves a second step. A full load of 28 takes 20 cycles instead
+  of 28. The rule needs no new state, so the save layout is unchanged.
+- **Hose.** The transfer and the hose drawing share one choice of source
+  (`Cart_Source`): the hose runs to the harvester being emptied, only while
+  the cart is collecting.
+- **Evidence.** The refinery logs every bail in raw load steps
+  (`[browser-event] refinery-bail ... steps=N left=M`), before silo space
+  caps what reaches the house. In `stock-scenario`, right after the
+  refinery delivers its units, CI-only test hooks (`test_hooks.cpp`,
+  requests 4-6) hold the player's carts and give the harvester a full load,
+  which must unload 28 steps in 28 bails; then release the carts and give a
+  cart a full load, which must unload in 20. (A free cart would empty a
+  full harvester waiting by a busy refinery.) `ai-match` requires the
+  computer's carts to show two-step bails and its harvesters none of more
+  than one step; a harvester that a cart emptied while it waited docks
+  empty, a bail of zero steps.
+Decision 4's constants become: no rendezvous threshold, two steps per
+transfer, 1.4x unloading.
+

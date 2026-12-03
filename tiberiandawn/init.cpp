@@ -53,7 +53,7 @@
 #include "common/vqaconfig.h"
 #include "common/wspudp.h"
 #include "common/paths.h"
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__) || defined(WC_MINIMUM_ROSTER)
 #include "common/settings.h"
 #endif
 #include "common/winasm.h"
@@ -635,12 +635,14 @@ bool Init_Game(int, char*[])
     Options.Load_Settings();
 #ifdef __EMSCRIPTEN__
     // Test log (M6 settings): what the engine read from conquer.ini.
-    std::printf("[browser-event] settings right-click-orders=%d hd-scale=%d scroll-rate=%d game-speed=%d key-stop=%d\n",
+    std::printf("[browser-event] settings right-click-orders=%d hd-scale=%d scroll-rate=%d game-speed=%d key-stop=%d "
+                "full-tech-tree=%d\n",
                 Settings.Options.RightClickOrders ? 1 : 0,
                 Settings.Video.HDScale,
                 Options.ScrollRate,
                 Options.GameSpeed,
-                (int)Options.KeyStop);
+                (int)Options.KeyStop,
+                Settings.Options.FullTechTree ? 1 : 0);
     std::fflush(stdout);
 #endif
 
@@ -1432,6 +1434,11 @@ bool Select_Game(bool fade)
         std::printf("[browser-event] scenario-start name=%s type=%d\n", Scen.ScenarioName, (int)GameToPlay);
         std::fflush(stdout);
         std::printf("[browser-game] scenario.request=%s\n", Scen.ScenarioName);
+#endif
+#ifdef WC_MINIMUM_ROSTER
+        // A new match plays the tech tree chosen in Settings; a loaded save
+        // keeps the one it was saved with (save_session.cpp).
+        Browser_Set_Roster(Settings.Options.FullTechTree);
 #endif
         if (!Start_Scenario(Scen.ScenarioName)) {
 #ifdef __EMSCRIPTEN__

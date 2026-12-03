@@ -2,6 +2,9 @@
 #ifdef WC_SKIRMISH_SAVES
 #include "save_session.h"
 #include "tiberiandawn/function.h"
+#ifdef WC_MINIMUM_ROSTER
+#include "roster.h"
+#endif
 
 #include <algorithm>
 #include <cstdio>
@@ -16,7 +19,8 @@ namespace
     char SaveId[40] = "";
 
     const char MAGIC[4] = {'W', 'C', 'S', 'V'};
-    const unsigned BLOCK_VERSION = 1;
+    // 2: FullTechTree, the build rules the match was played with.
+    const unsigned BLOCK_VERSION = 2;
 
 #pragma pack(push, 1)
     struct BlockHeader
@@ -59,6 +63,8 @@ namespace
         char MPlayerNames[MAX_PLAYERS][MPLAYER_NAME_MAX];
         char MPlayerName[MPLAYER_NAME_MAX];
         MPlayerScoreType MPlayerScore[MAX_MULTI_NAMES];
+        // The roster mode in force (roster.cpp): 1 for the stock tech tree.
+        int FullTechTree;
     };
 #pragma pack(pop)
 
@@ -94,6 +100,11 @@ namespace
         }
         memcpy(b.MPlayerName, MPlayerName, MPLAYER_NAME_MAX);
         memcpy(b.MPlayerScore, MPlayerScore, sizeof(b.MPlayerScore));
+#ifdef WC_MINIMUM_ROSTER
+        b.FullTechTree = Browser_Full_Tech_Tree() ? 1 : 0;
+#else
+        b.FullTechTree = 0;
+#endif
     }
 
     void Apply(SessionBlock const& b)
@@ -128,6 +139,11 @@ namespace
         memcpy(MPlayerName, b.MPlayerName, MPLAYER_NAME_MAX);
         MPlayerName[MPLAYER_NAME_MAX - 1] = '\0';
         memcpy(MPlayerScore, b.MPlayerScore, sizeof(MPlayerScore));
+#ifdef WC_MINIMUM_ROSTER
+        // The match goes on with the build rules it was saved with, whatever
+        // Settings say now.
+        Browser_Set_Roster(b.FullTechTree != 0);
+#endif
     }
 
     const char* Mode_Name(int mode)

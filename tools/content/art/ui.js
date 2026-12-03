@@ -100,14 +100,78 @@ function button(icon,{w=50,h=18}={}){
     const f=frame(w,h);
     plate(f,0,0,w,h,{face:state==="down"?11:8,sunk:state==="down"});
     const c=state==="off"?S(12):state==="down"?accent(1):S(1);
-    icon(f,state==="down"?1:0,c);
+    icon(f,state==="down"?1:0,c,state);
     frames.push(f);
   }
   return frames;
 }
-const wrench=(f,o,c)=>{for(let i=0;i<9;i++)rect(f,18+i+o,13-i+o,2,2,c);rect(f,27+o,2+o,5,2,c);rect(f,27+o,6+o,5,2,c);rect(f,30+o,2+o,2,6,c);};
-const coin=(f,o,c)=>{for(let y=0;y<12;y++)for(let x=0;x<12;x++){const d=Math.hypot(x-5.5,y-5.5);if(d<6&&d>4.2)rect(f,19+x+o,3+y+o,1,1,c);}rect(f,24+o,5+o,2,8,c);};
-const grid=(f,o,c)=>{for(let i=0;i<4;i++){rect(f,17+o,3+i*4+o,16,1,c);rect(f,17+i*5+o,3+o,1,13,c);}};
+// Pictograms for the Repair, Sell and radar map buttons: 13-row pixel masks
+// ('#' ink, '+' a dithered trail drawn every other pixel), centred on the
+// plate. The engine draws these buttons outside the HD layer's windows, so
+// they stay 1x and are drawn pixel by pixel. A raised button casts a
+// one-pixel shadow so the light ink lifts off the plate. (Owner playtest,
+// 2026-12-02: the earlier hook, ring and grid did not read as repair, sell
+// and radar.)
+function maskIcon(rows){
+  const w=rows[0].length,h=rows.length;
+  return (f,o,c,state)=>{
+    const x0=Math.floor((f.width-w)/2)+o,y0=Math.floor((f.height-h)/2)+o;
+    const ink=(dx,dy,colour)=>{for(let y=0;y<h;y++)for(let x=0;x<w;x++){const m=rows[y][x];
+      if(m==="#"||(m==="+"&&(x+y)%2===0))rect(f,x0+x+dx,y0+y+dy,1,1,colour);}};
+    if(state==="up")ink(1,1,S(14));
+    ink(0,0,c);
+  };
+}
+// An open-end wrench, head up and to the right, its jaw opening along the
+// handle, and a ring spanner end at the bottom left.
+const wrench=maskIcon([
+  ".......##....",
+  "......###..#.",
+  "......##..##.",
+  "......###.###",
+  ".......######",
+  "......######.",
+  ".....####....",
+  "....###......",
+  "...###.......",
+  ".####........",
+  "##..#........",
+  "#...#........",
+  ".###.........",
+]);
+// A bold dollar sign: what selling a structure brings back.
+const coin=maskIcon([
+  "....#....",
+  "....#....",
+  "..#####..",
+  ".##.#.##.",
+  ".##.#....",
+  ".##.#....",
+  "..#####..",
+  "....#.##.",
+  "....#.##.",
+  ".##.#.##.",
+  "..#####..",
+  "....#....",
+  "....#....",
+]);
+// A radar scope: the screen's rim, its centre, the sweep line with a fading
+// trail behind it, and one contact.
+const grid=maskIcon([
+  "....#####....",
+  "..##...+.##..",
+  ".##....+++##.",
+  ".#.....++#.#.",
+  "#......+#...#",
+  "#......#....#",
+  "#.....#.....#",
+  "#...........#",
+  "#..##.......#",
+  ".#.##......#.",
+  ".##.......##.",
+  "..##.....##..",
+  "....#####....",
+]);
 function arrow(up,W=32,H=24){
   const frames=[];
   for(const state of ["up","down","off"]){

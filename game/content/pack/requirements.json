@@ -412,9 +412,11 @@
     "tiberiandawn/bdata.cpp:3395"
    ],
    "contract": {
-    "size": "48x48",
-    "frameCount": 128,
-    "source": "provisional-upper-bound",
+    "size": "24x24",
+    "source": "tools/content/art/build.js",
+    "frameCount": 48,
+    "minFrames": 48,
+    "minFramesEvidence": "16 connections (cell.cpp:1466) x 3 damage stages, frame 48 is destroyed (cell.cpp:1483)",
     "sharedFilenameWith": [
      "WF-0194"
     ]
@@ -1873,8 +1875,10 @@
    ],
    "contract": {
     "size": "48x48",
-    "frameCount": 128,
-    "source": "provisional-upper-bound",
+    "source": "tools/content/art/build.js",
+    "frameCount": 32,
+    "minFrames": 32,
+    "minFramesEvidence": "idle 0-15 (bdata.cpp:3800, STRUCT_RADAR); damaged 16-31 add the last animation frame + 1 (building.cpp:618-627)",
     "sharedFilenameWith": []
    }
   },
@@ -2727,9 +2731,11 @@
     "tiberiandawn/bdata.cpp:3293"
    ],
    "contract": {
-    "size": "48x48",
-    "frameCount": 128,
-    "source": "provisional-upper-bound",
+    "size": "24x24",
+    "source": "tools/content/art/build.js",
+    "frameCount": 16,
+    "minFrames": 16,
+    "minFramesEvidence": "overlay frame = connections N1 E2 S4 W8 (cell.cpp:1466); one damage stage, frame 16 is destroyed (cell.cpp:1488)",
     "sharedFilenameWith": [
      "WF-0199"
     ]
