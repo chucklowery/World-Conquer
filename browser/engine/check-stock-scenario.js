@@ -822,7 +822,7 @@ async function saveMatch(page,ctx){
   // 4. A page that reports another build refuses the save.
   await keepLog();
   const otherId="0123456789abcdef0123456789abcdef";
-  await page.addInitScript(id=>{window.WCTestArgs=["--save-id="+id];},otherId);
+  await page.addInitScript(id=>{window.WCTestArgs=(window.WCTestArgs||[]).concat(["--save-id="+id]);},otherId);
   await page.reload();
   const other=await startToMenu("refusal-menu");
   if(other.saveId!==otherId)throw Error("The test save id was not used: "+other.saveId);
@@ -965,7 +965,26 @@ async function main(){
       });
     });
     const winMode=process.env.STOCK_SCENARIO_WIN==="1";
-    if(winMode||cadenceMode)await page.addInitScript(()=>{window.WCTestArgs=["--browser-test-hooks"];});
+    // Init scripts run in order on every navigation; each appends its args.
+    const testArgs=[];
+    // The soak holds the computer's attacks (hook request 7), so its ten
+    // minutes of match do not depend on how fast the computer wins (M7a2).
+    const soakMode=process.env.STOCK_SCENARIO_SOAK==="1";
+    if(winMode||cadenceMode||soakMode)testArgs.push("--browser-test-hooks");
+    // M7a2: a fixed skirmish seed (STOCK_SCENARIO_SEED, 1-65535) so a match
+    // can be replayed; the engine logs the seed of every match either way.
+    const seed=process.env.STOCK_SCENARIO_SEED;
+    if(seed){
+      if(!/^\d+$/.test(seed)||+seed<1||+seed>65535)throw Error("STOCK_SCENARIO_SEED must be 1-65535: "+seed);
+      testArgs.push("--seed="+seed);
+    }
+    // M7a2: the computer players' difficulty (easy, normal or hard).
+    const difficulty=process.env.STOCK_SCENARIO_DIFFICULTY;
+    if(difficulty){
+      if(!["easy","normal","hard"].includes(difficulty))throw Error("STOCK_SCENARIO_DIFFICULTY must be easy, normal or hard: "+difficulty);
+      testArgs.push("--difficulty="+difficulty);
+    }
+    if(testArgs.length)await page.addInitScript(args=>{window.WCTestArgs=(window.WCTestArgs||[]).concat(args);},testArgs);
     await page.goto("http://127.0.0.1:"+server.address().port+"/"+pagePath,
       {waitUntil:"domcontentloaded",timeout:90000});
     await page.waitForFunction(()=>document.body.dataset.runtime==="ready",null,{timeout:90000});
@@ -1127,10 +1146,17 @@ async function main(){
     // next try then found a construction yard where it looked for the MCV.
     const deployedLate=async()=>deployedRe.test(await logText());
     async function tryDeploy(x,y,cx,cy,site){
+      const before=(await logText()).length;
       await clickGame(x,y,"Deploy MCV",orderButton);
       const ok=await page.waitForFunction(re=>new RegExp(re).test(document.getElementById("log").textContent),
         deployedRe.source,{timeout:20000}).then(()=>true,()=>false);
-      audit.deployAttempts.push({site,at:[x,y],cell:[cx,cy],deployed:ok});
+      const attempt={site,at:[x,y],cell:[cx,cy],deployed:ok};
+      // The engine names each footprint cell that stopped the deploy
+      // (unit.cpp Try_To_Deploy); none means the click gave no deploy order.
+      if(!ok)attempt.blocked=[...(await logText()).slice(before).matchAll(
+        /\[browser-event\] deploy-blocked name=MCV cell=(\d+,\d+) reason=(\w+) by=(\S+) land=(-?\d+)/g)]
+        .map(m=>m[1]+":"+m[2]+(m[3]!=="-"?"("+m[3]+")":"")+":land"+m[4]);
+      audit.deployAttempts.push(attempt);
       return ok;
     }
     // Deploying needs a stationary MCV (Try_To_Deploy: no NavCom), so after
@@ -1192,7 +1218,7 @@ async function main(){
     // The hooks must be off unless this test asked for them (the win test,
     // or the controlled unload of STOCK_SCENARIO_UNLOAD_CADENCE).
     const hooksOn=(await logText()).includes("[browser-test] test hooks enabled");
-    const hooksWanted=winMode||cadenceMode;
+    const hooksWanted=winMode||cadenceMode||soakMode;
     if(hooksOn!==hooksWanted)throw Error("Test hooks are "+(hooksOn?"on":"off")+" but this test "+(hooksWanted?"needs":"does not use")+" them");
     // M7 (ADR-0008 decision 7): RULES.INI applied with no errors, and every
     // value the engine read back matches the file in the pack.
@@ -1214,6 +1240,13 @@ async function main(){
         if(x.ended)soakDone=true;else soakSamples.push(x);
       }catch(e){}
     };
+    if(soak){
+      const since=(await logText()).length;
+      const res=await page.evaluate(()=>Module._Browser_Test_Request(7));
+      if(res!==1)throw Error("Hold-fire request was refused ("+res+")");
+      await page.waitForFunction(m=>document.getElementById("log").textContent.slice(m).includes("[browser-test] hold-fire on"),
+        since,{timeout:15000});
+    }
     if(soak){await page.evaluate(()=>{window.WCWatchdog.maxStallMs=0;});await soakSample();soakTimer=setInterval(soakSample,30000);if(soakTimer.unref)soakTimer.unref();}
     if(settingsMode)await settingsMatch(page,{clickGame,screenshot,logText,playerHouse,canvas});
     else if(process.env.STOCK_SCENARIO_SAVE==="1")await saveMatch(page,{clickGame,screenshot,logText,playerHouse,canvas});
@@ -1245,6 +1278,18 @@ async function main(){
       const e=await ended();
       audit.observed={minutes:Math.round((Date.now()-observeStart)/6000)/10,ended:!!e,result:e?e[1]:null};
       console.log("Observed: "+(e?"match ended ("+e[1]+") after ":"no match end within ")+audit.observed.minutes+" minutes");
+      // M7a2: the seed and the computer's attack decisions (house.cpp
+      // AI_Attack): wave=1 sent units to hunt, wave=0 only shuffled them.
+      const text=await logText();
+      const seedLine=/\[browser-event\] seed value=(\d+) source=(\w+)/.exec(text);
+      audit.observed.seed=seedLine?{value:+seedLine[1],source:seedLine[2]}:null;
+      audit.observed.difficulty=((/\[browser-event\] computer-difficulty value=(\w+)/.exec(text))||[])[1]||null;
+      const attacks=[...text.matchAll(/\[browser-event\] ai-attack house=(\S+) frame=(\d+) wave=(\d) forced=\d hunters=(\d+) next=(\d+)/g)]
+        .filter(m=>m[1]!==playerHouse).map(m=>({frame:+m[2],wave:+m[3],hunters:+m[4],next:+m[5]}));
+      audit.observed.attacks={checks:attacks.length,waves:attacks.filter(a=>a.wave).length,
+        firstWaveFrame:(attacks.find(a=>a.wave)||{}).frame??null,
+        maxHunters:Math.max(0,...attacks.map(a=>a.hunters))};
+      console.log("Seed: "+JSON.stringify(audit.observed.seed)+"; computer difficulty: "+audit.observed.difficulty+"; computer attacks: "+JSON.stringify(audit.observed.attacks));
     }
     if(soak){
       clearInterval(soakTimer);

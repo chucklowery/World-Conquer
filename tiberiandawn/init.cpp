@@ -44,6 +44,7 @@
 #ifdef WC_MINIMUM_ROSTER
 #include "browser/engine/roster.h"
 #include "browser/engine/type_rules.h"
+#include "browser/engine/test_hooks.h"
 #endif
 #ifdef __EMSCRIPTEN__
 #include <cstdio>
@@ -2632,6 +2633,25 @@ void Init_Random(void)
             Seed = rand();
         }
     }
+
+#ifdef __EMSCRIPTEN__
+    // M7a2: a test can fix the skirmish seed (--seed=N) so a match can be
+    // replayed; every match logs the seed it ran with.
+    if (GameToPlay == GAME_SKIRMISH && !PlaybackGame) {
+        if (Browser_Test_Seed()) {
+            Seed = Browser_Test_Seed();
+        }
+        printf("[browser-event] seed value=%d source=%s\n", Seed, Browser_Test_Seed() ? "arg" : "dialog");
+        if (Browser_Test_Difficulty() >= 0) {
+            Scen.CDifficulty = (DiffType)Browser_Test_Difficulty();
+        }
+        static char const* const names[] = {"easy", "normal", "hard"};
+        printf("[browser-event] computer-difficulty value=%s source=%s\n",
+               names[Scen.CDifficulty],
+               Browser_Test_Difficulty() >= 0 ? "arg" : "default");
+        fflush(stdout);
+    }
+#endif
 
     /*
     **	Initialize the random-number generators

@@ -40,6 +40,10 @@
 //     out harvesting and not docking gets a full load.
 //   request 6 ("release carts"): sleeping carts go back to collecting.
 //   Each logs the units it changed.
+//   request 7 ("hold fire", M7a2): computer houses launch no more attacks
+//     (HouseClass::Check_Attack reports no urgency), so the soak covers its
+//     ten minutes of match whatever the computer builds. Defenders still
+//     fight whatever comes near them. Logs `hold-fire on`.
 //
 // The test then destroys the last building with real units and real input,
 // so the engine's own defeat check, win screen and restart all run.
@@ -50,12 +54,14 @@
 #include "test_hooks.h"
 #include <emscripten/emscripten.h>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include "tiberiandawn/function.h"
 
 namespace {
 bool enabled = false;
-int pending = 0; // 0 none, 1 reduce, 2 show, 3 units, 4-6 unload cadence
+int pending = 0; // 0 none, 1 reduce, 2 show, 3 units, 4-6 unload cadence, 7 hold fire
+bool holdFire = false;
 bool reportNextFrame = false;
 bool reportUnitsNextFrame = false;
 BuildingClass* target = nullptr;
@@ -198,10 +204,28 @@ int Player_Units(FootClass** out, int max)
 
 extern "C" EMSCRIPTEN_KEEPALIVE int Browser_Test_Request(int request)
 {
-    if (!enabled || request < 1 || request > 6)
+    if (!enabled || request < 1 || request > 7)
         return 0;
     pending = request;
     return 1;
+}
+
+bool Browser_Test_Hold_Fire()
+{
+    return holdFire;
+}
+
+static unsigned seed = 0;
+static int difficulty = -1;
+
+unsigned Browser_Test_Seed()
+{
+    return seed;
+}
+
+int Browser_Test_Difficulty()
+{
+    return difficulty;
 }
 
 void Browser_Test_Hooks_Parse(int& argc, char** argv)
@@ -210,6 +234,28 @@ void Browser_Test_Hooks_Parse(int& argc, char** argv)
     for (int i = 0; i < argc; i++) {
         if (i > 0 && strcmp(argv[i], "--browser-test-hooks") == 0) {
             enabled = true;
+            continue;
+        }
+        if (i > 0 && strncmp(argv[i], "--difficulty=", 13) == 0) {
+            const char* v = argv[i] + 13;
+            if (strcmp(v, "easy") == 0) {
+                difficulty = DIFF_EASY;
+            } else if (strcmp(v, "normal") == 0) {
+                difficulty = DIFF_NORMAL;
+            } else if (strcmp(v, "hard") == 0) {
+                difficulty = DIFF_HARD;
+            } else {
+                printf("[browser-game] ignored invalid %s\n", argv[i]);
+            }
+            continue;
+        }
+        if (i > 0 && strncmp(argv[i], "--seed=", 7) == 0) {
+            long value = strtol(argv[i] + 7, NULL, 10);
+            if (value >= 1 && value <= 65535) {
+                seed = (unsigned)value;
+            } else {
+                printf("[browser-game] ignored invalid %s\n", argv[i]);
+            }
             continue;
         }
         argv[out++] = argv[i];
@@ -273,6 +319,10 @@ void Browser_Test_Hooks_Frame()
             Map.Flag_To_Redraw(true);
         }
         reportUnitsNextFrame = true;
+    } else if (request == 7) {
+        holdFire = true;
+        printf("[browser-test] hold-fire on\n");
+        fflush(stdout);
     } else if (request >= 4 && request <= 6) {
         int changed = 0;
         for (int i = 0; i < Units.Count(); i++) {

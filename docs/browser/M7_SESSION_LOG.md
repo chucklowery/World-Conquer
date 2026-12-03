@@ -64,3 +64,55 @@ entries were copied from that dump. The dump flag is never set in CI.
 
 **Not run here.** The other match jobs and native CI (Linux, Windows,
 MinGW); CI on the branch covers them.
+
+## M7a2: the AI stall, the soak, difficulty (2026-12-03)
+
+**How the computer decides to attack (read from the code).**
+
+- `HouseClass::Check_Attack` (`house.cpp`) reports critical urgency once the
+  match is a minute old and the `Attack` countdown has run out;
+  `AI_Attack` then runs.
+- `AI_Attack` sends units to hunt only one time in three: `shuffle` is true
+  unless a 33% roll passes (or the house has no buildings left). Otherwise
+  its units only shuffle around the base. When a wave goes, each armed unit
+  joins with a 75% chance.
+- Either way the countdown restarts at `AttackInterval` × 0.5–2 game
+  minutes (`TCountDownTimerClass` counts game frames, 15 a second). The
+  first countdown is `AttackDelay` × 0.5–2 minutes (`house.cpp:509`).
+- With the stock `AttackInterval=3` and `AttackDelay=5`: the first check
+  comes 2.5–10 game minutes in, later checks every 1.5–6 minutes, and a real
+  wave on average every ~11 game minutes. Meanwhile `DefenseRatio=.5` makes
+  half the computer's base guard towers. That is the "turtling" the owner
+  saw.
+- `[AI]` reaches the timings (`AttackInterval`, `AttackDelay`) and the base
+  mix (`DefenseRatio`, `DefenseLimit`, `WarRatio`...). The one-in-three roll
+  and the 75% join chance are engine constants, outside `[AI]`.
+
+**Instrumentation (guarded by `__EMSCRIPTEN__`).**
+
+- `[browser-event] ai-attack house= frame= wave=0|1 forced= hunters= next=`
+  for every `AI_Attack` decision.
+- `[browser-event] seed value= source=arg|dialog` and
+  `computer-difficulty value= source=arg|default` for every skirmish.
+- Test arguments `--seed=N` and `--difficulty=easy|normal|hard`
+  (`test_hooks.cpp`; neither enables the hooks), set by
+  `STOCK_SCENARIO_SEED` and `STOCK_SCENARIO_DIFFICULTY`.
+- `[browser-event] deploy-blocked name=MCV cell= reason=edge|occupied|ground by= land=`
+  when the player's deploy fails (`unit.cpp` `Try_To_Deploy`); the test
+  stores it with each attempt.
+- `browser-engine.yml` `ai-matrix` (manual runs: `ai_matrix`, `ai_seeds`,
+  `ai_difficulties`) and `ai-matrix-summary`
+  (`browser/engine/ai-matrix-summary.js`), which prints one table and fails
+  if a normal-difficulty match does not end within 30 minutes.
+
+**The soak.** Test hook request 7 ("hold fire") makes `Check_Attack` report
+no urgency for every computer house; the soak asks for it after the deploy,
+so its ten minutes of match no longer depend on how slowly the computer
+wins.
+
+**The Foundry edge start (53,10).** The spawn and all four model sites were
+statically clear (`test-deploy-sites.js` now pins that case), and the MCV
+stood on each site when its deploy failed, so the blocker was dynamic. The
+job's screenshots could not be fetched from this environment (the artifact
+host is not reachable), so the cause is not named here; the new
+`deploy-blocked` line will name it if it happens again.
