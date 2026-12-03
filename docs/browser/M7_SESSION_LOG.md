@@ -116,3 +116,31 @@ stood on each site when its deploy failed, so the blocker was dynamic. The
 job's screenshots could not be fetched from this environment (the artifact
 host is not reachable), so the cause is not named here; the new
 `deploy-blocked` line will name it if it happens again.
+
+**Baseline, stock `[AI]`** ([run 47043053023](https://github.com/chucklowery/World-Conquer/actions/runs/47043053023)
+at `9be3a13`; 5 seeds per map, normal difficulty, idle human player).
+13 of 15 matches ended within 30 minutes; all 15 within the 45-minute limit.
+
+| Map | Seed 1101 | 2202 | 3303 | 4404 | 5505 | Tower share | Kills |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Foundry Test Range | 11.7 | 13.2 | 13.5 | 6.3 | 20.0 | 25–53% | 10–13 |
+| Crossroads | 13.9 | 22.9 | 12.6 | 7.7 | **32.2** | 42–50% | 8–12 |
+| Long Valley | **35.8** | 12.9 | 24.1 | 18.9 | 27.9 | 50–53% | 10–14 |
+
+Minutes of match. "Tower share" is guard towers among the computer's
+buildings. The attack counts in that run include the neutral and special
+houses (they also run `AI_Attack`), so they are not used; `8124014` counts
+skirmish houses only. The summary job reported success although the gate
+failed (a `tee` without pipefail; fixed in `e6409bc`).
+
+A local run with the same seed on Crossroads (1101) did **not** end in 45
+minutes (8 attack decisions, all shuffles, 37 buildings, 51% towers, one
+kill), while CI's ended in 13.9. A seed fixes the match's random numbers,
+but player input timing (the deploy clicks) still differs between machines,
+so a seed replays a match only on the same machine and timing.
+
+**Tuning trial** (`c5e8b20`): `AttackInterval` 3 → 1, `AttackDelay` 5 → 2,
+`DefenseRatio` .5 → .25. Locally on Crossroads (seed 1101): ended in 9.3
+minutes; 6 attack decisions, 3 waves of up to 13 units, first wave at 3
+game minutes; 11 buildings, 27% towers, 10 kills. Crystal Carts made 160 of
+the computer's 188 refinery unloads (85%).
