@@ -1285,7 +1285,9 @@ async function main(){
       audit.observed.seed=seedLine?{value:+seedLine[1],source:seedLine[2]}:null;
       audit.observed.difficulty=((/\[browser-event\] computer-difficulty value=(\w+)/.exec(text))||[])[1]||null;
       const attacks=[...text.matchAll(/\[browser-event\] ai-attack house=(\S+) frame=(\d+) wave=(\d) forced=\d hunters=(\d+) next=(\d+)/g)]
-        .filter(m=>m[1]!==playerHouse).map(m=>({frame:+m[2],wave:+m[3],hunters:+m[4],next:+m[5]}));
+        // Only skirmish players (Multi1-6): the neutral and special houses
+        // also run AI_Attack, with nothing to send.
+        .filter(m=>/^Multi\d$/.test(m[1])&&m[1]!==playerHouse).map(m=>({frame:+m[2],wave:+m[3],hunters:+m[4],next:+m[5]}));
       audit.observed.attacks={checks:attacks.length,waves:attacks.filter(a=>a.wave).length,
         firstWaveFrame:(attacks.find(a=>a.wave)||{}).frame??null,
         maxHunters:Math.max(0,...attacks.map(a=>a.hunters))};

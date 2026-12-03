@@ -18,7 +18,7 @@ function summarise(audit,log){
     .filter(m=>m[2]!==player&&m[2]!=="none").map(m=>m[1]);
   const towers=placedNames.filter(n=>n==="GTWR"||n==="ATWR").length;
   const attacks=[...log.matchAll(/\[browser-event\] ai-attack house=(\S+) frame=(\d+) wave=(\d) forced=\d hunters=(\d+)/g)]
-    .filter(m=>m[1]!==player);
+    .filter(m=>/^Multi\d$/.test(m[1])&&m[1]!==player); // not the neutral or special houses
   const o=audit.observed||{};
   return {
     map:audit.map||"?",seed:o.seed?o.seed.value:null,difficulty:o.difficulty||"?",
@@ -38,6 +38,7 @@ function main(){
   const rows=[];
   for(const name of fs.readdirSync(dir).sort()){
     const d=path.join(dir,name),auditPath=path.join(d,"stock-scenario-audit.json");
+    if(!fs.statSync(d).isDirectory())continue;
     if(!fs.existsSync(auditPath)){rows.push({name,missing:true});continue;}
     const log=fs.existsSync(path.join(d,"stock-scenario-log.txt"))?fs.readFileSync(path.join(d,"stock-scenario-log.txt"),"utf8"):"";
     rows.push({name,...summarise(JSON.parse(fs.readFileSync(auditPath,"utf8")),log)});
