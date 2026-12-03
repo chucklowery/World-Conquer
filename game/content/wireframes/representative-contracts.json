@@ -342,7 +342,7 @@
         },
         {
           "source": "tiberiandawn/unit.cpp",
-          "line": 2261,
+          "line": 2287,
           "evidence": "shapenum = TechnoClass::BodyShape[tfacing] + 32;"
         }
       ],
