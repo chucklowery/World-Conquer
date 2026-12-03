@@ -26,7 +26,7 @@ how to carry out a session.
 | Done | **M6 close-out**: M6 evidence, Crystal Cart guard and ADR, naming fixes, heap reporting, docs and playtest form | Merged: [PR #84](https://github.com/chucklowery/World-Conquer/pull/84) |
 | Done | **Owner session follow-ups**: comms centre and walls in the roster (14 objects), full tech tree switch, saves keep their tech tree, Crystal Cart rework | Merged: [PR #85](https://github.com/chucklowery/World-Conquer/pull/85). Feedback only; it does not count toward a player gate |
 | Owner | **Re-run MinGW** at `6d1f793` (cancelled by a stuck package mirror), then the **playtest**: the M5 and M6 player gates and the HD sign-off, in one session | Next-steps section 4, steps 1–2; `docs/browser/PLAYTESTS.md` |
-| Now | **M7a1**: `RULES.INI` per-type overrides (ADR-0008), with an addendum so faction ownership survives the roster switch | Approved to start before the playtest (2026-12-02). Next-steps section 4, step 3 (proposed split) |
+| Now | **M7a1**: `RULES.INI` per-type overrides (ADR-0008), with an addendum so faction ownership survives the roster switch | On branch `claude/sweet-wright-fzl4tt`, awaiting CI and review. `docs/browser/M7_SESSION_LOG.md` |
 | Next | **M7a2**: the AI stall (instrument, seeded baseline, `[AI]` tuning), the soak off the AI, difficulty evidence, faction notes | After M7a1 merges. Next-steps sections 2.1 and 4, step 3 |
 | Then | **M7b → M7f**: roster phase 1, balance harness, maps 4–5, campaign, accessibility | Readiness review section 5.6, as amended by next-steps section 4, step 5. Order set by the playtest |
 | Any time | **S1**: multiplayer spike | Roadmap S1; independent |

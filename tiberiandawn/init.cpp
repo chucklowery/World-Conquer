@@ -43,6 +43,7 @@
 #include "function.h"
 #ifdef WC_MINIMUM_ROSTER
 #include "browser/engine/roster.h"
+#include "browser/engine/type_rules.h"
 #endif
 #ifdef __EMSCRIPTEN__
 #include <cstdio>
@@ -473,9 +474,16 @@ bool Init_Game(int, char*[])
     **	Find and process any rules for this game.
     */
     CCFileClass rulesIniFile("RULES.INI");
+#ifdef WC_TYPE_RULES
+    // ADR-0008: the pack's RULES.INI only, never a copy in the user path.
+    if (Browser_Load_Type_Rules(RuleINI)) {
+        Rule.Process(RuleINI);
+    }
+#else
     if (RuleINI.Load(rulesIniFile, false)) {
         Rule.Process(RuleINI);
     }
+#endif
 
     /* Initialize the Interpolation Table.  */
     if (Get_Resolution_Factor()) {
@@ -579,6 +587,11 @@ bool Init_Game(int, char*[])
 #ifdef WC_MINIMUM_ROSTER
     Browser_Apply_Roster();
 #endif
+#ifdef WC_TYPE_RULES
+    // ADR-0008: per-type, weapon, warhead and faction values, after the
+    // roster so that Owner= can shape it.
+    Browser_Apply_Type_Rules(RuleINI);
+#endif
 
     /*
     **	Speech holding tank buffer. Since speech does not mix, it can be placed
@@ -655,9 +668,14 @@ bool Init_Game(int, char*[])
     }
 
     /*
-    **	Dump a default copy of rules.ini.
+    **	Dump a default copy of rules.ini. The browser build never does: the
+    **	copy would land in the user path and shadow the pack's (ADR-0008).
     */
+#ifdef WC_TYPE_RULES
+    if (false) {
+#else
     if (!rulesIniFile.Is_Available()) {
+#endif
         Rule.Export(RuleINI);
         CDFileClass ini_export("RULES.INI");
         RuleINI.Save(ini_export, false);
@@ -1448,6 +1466,9 @@ bool Select_Game(bool fade)
         }
 #ifdef __EMSCRIPTEN__
         std::printf("[browser-game] scenario.loaded=%s\n", Scen.ScenarioName);
+#ifdef WC_TYPE_RULES
+        Browser_Log_Build_List("start");
+#endif
         // Test log: where the player's units are on screen (640x400 game
         // coordinates), so the browser test can click them with real input.
         for (int i = 0; i < Units.Count(); i++) {

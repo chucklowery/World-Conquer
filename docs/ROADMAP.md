@@ -560,6 +560,8 @@ See [`docs/milestones/M6-M7-next-steps.md`](milestones/M6-M7-next-steps.md),
 which proposes running M7a as two sessions: M7a1 (rules infrastructure) and
 M7a2 (the AI, the soak and difficulty).
 
+Progress: 2026-12-03 · branch `claude/sweet-wright-fzl4tt` · local (Emscripten 3.1.68, headless Chromium, Playwright) · M7a1: the ADR-0008 reader (`browser/engine/type_rules.cpp`), validator (`tools/content/rules.js`) and baseline `game/content/rules/RULES.INI` (15 roster types, roster weapons and warheads, stock `[AI]` and difficulty values) are in the pack; owners re-applied after every roster switch (ADR-0008 addendum 2026-12-03). Locally the fixture save flow read back `[BRIK] Cost=123` and `[SBAG] Owner=BadGuy` and only Forge's build list had sandbags, at match start and after the load. CI evidence follows the branch's first run. Details: [`M7_SESSION_LOG.md`](browser/M7_SESSION_LOG.md).
+
 - [ ] **Faction identity.** A one-page design note per faction (strengths,
       weaknesses, signature units) in `docs/browser/R05_ORIGINAL_FACTIONS.md`;
       the rosters and INI match it.

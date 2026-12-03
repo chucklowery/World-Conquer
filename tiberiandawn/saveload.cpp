@@ -47,6 +47,7 @@
 #include "function.h"
 #ifdef WC_SKIRMISH_SAVES
 #include "browser/engine/save_session.h"
+#include "browser/engine/type_rules.h"
 #endif
 
 extern bool DLLSave(FileClass& file);
@@ -344,6 +345,9 @@ bool Load_Game(int id)
     bool loaded = Load_Game(name);
     if (loaded) {
         Browser_Log_Save_Event("loaded", id);
+#ifdef WC_TYPE_RULES
+        Browser_Log_Build_List("load");
+#endif
     }
     return loaded;
 #else

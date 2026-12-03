@@ -389,6 +389,43 @@ const settingsMode=process.env.STOCK_SCENARIO_SETTINGS==="1";
 // The full tech tree switch (ADR-0005 addendum). STOCK_SCENARIO_FULL_TREE=1
 // turns it on before the first Play (the save test with the stock tree).
 const fullTreeMode=process.env.STOCK_SCENARIO_FULL_TREE==="1";
+// RULES.INI (ADR-0008). STOCK_SCENARIO_RULES_FIXTURE=1: the pack carries the
+// CI fixture (tools/content/rules.js fixture), so the expected values change.
+const rules=require("../../tools/content/rules.js");
+const rulesFixture=process.env.STOCK_SCENARIO_RULES_FIXTURE==="1";
+function checkRules(log){
+  const text=fs.readFileSync(path.join(root,"data","game","RULES.INI"),"utf8");
+  const shipped=fs.readFileSync(rules.source,"utf8");
+  if(rulesFixture===(text===shipped))
+    throw Error(rulesFixture?"STOCK_SCENARIO_RULES_FIXTURE=1 but the pack carries the shipped RULES.INI":
+      "The pack's RULES.INI differs from game/content/rules/RULES.INI (fixture pack without STOCK_SCENARIO_RULES_FIXTURE=1?)");
+  const overrides={};
+  // The full tech tree keeps the stock faction split (ADR-0008 addendum).
+  if(fullTreeMode)for(const k of rules.expected(text).keys())if(k.endsWith(".Owner"))overrides[k]=null;
+  const r=rules.checkLog(text,log,overrides);
+  console.log("RULES.INI read-back: "+r.checked+" values checked, rules applied="+r.applied+
+    (r.problems.length?"; problems:\n  "+r.problems.join("\n  "):""));
+  if(r.problems.length)throw Error("RULES.INI read-back failed: "+r.problems.join("; "));
+  return {checked:r.checked,applied:r.applied,fixture:rulesFixture};
+}
+function checkFixtureBuildLists(log){
+  const {section,value}=rules.FIXTURE.owner;
+  const lists=[...log.matchAll(/\[browser-event\] build-list when=(\w+) faction=(\w+) types=(\S*)/g)]
+    .map(m=>({when:m[1],faction:m[2],types:m[3].split(",").filter(Boolean)}));
+  const out={};
+  for(const when of process.env.STOCK_SCENARIO_SAVE==="1"?["start","load"]:["start"]){
+    const at=lists.filter(l=>l.when===when);
+    for(const faction of ["GoodGuy","BadGuy"]){
+      const last=at.filter(l=>l.faction===faction).pop();
+      if(!last)throw Error("No build-list when="+when+" faction="+faction+" line");
+      const has=last.types.includes(section);
+      if(has!==(faction===value))
+        throw Error("Fixture "+section+".Owner="+value+": "+faction+" build list "+(has?"has":"lacks")+" "+section+" ("+when+")");
+      out[when+"."+faction]=last.types.length;
+    }
+  }
+  return out;
+}
 const ROSTER=/\[browser-event\] roster mode=(\w+) buildable=(\d+)/g;
 async function setTechTree(page,on){
   await page.waitForFunction(()=>!document.getElementById("play-stock").disabled,null,{timeout:60000});
@@ -1157,6 +1194,9 @@ async function main(){
     const hooksOn=(await logText()).includes("[browser-test] test hooks enabled");
     const hooksWanted=winMode||cadenceMode;
     if(hooksOn!==hooksWanted)throw Error("Test hooks are "+(hooksOn?"on":"off")+" but this test "+(hooksWanted?"needs":"does not use")+" them");
+    // M7 (ADR-0008 decision 7): RULES.INI applied with no errors, and every
+    // value the engine read back matches the file in the pack.
+    audit.rules=checkRules(await logText());
     // M6 soak (STOCK_SCENARIO_SOAK=1): engine memory every 30 s from the
     // start of the match to its end or the end of the observation, whichever
     // comes first. M4 budget: heap growth over a 10-minute match <= 5%.
@@ -1223,6 +1263,13 @@ async function main(){
       if(minutes<10)throw Error("The soak needs 10 minutes of match; it covered "+audit.soak.matchMinutes);
       if(growth===null)throw Error("No heap samples were taken");
       if(growth>0.05)throw Error("Heap grew "+(growth*100).toFixed(1)+"% over the match (budget 5%)");
+    }
+    // ADR-0008 decision 8: the fixture's owner change shows in each
+    // faction's build list after the match starts and after a save loads.
+    if(rulesFixture){
+      // consoleLines spans the reload in the save flow; the DOM log does not.
+      audit.rules.buildLists=checkFixtureBuildLists(consoleLines.join("\n"));
+      console.log("Rules fixture build lists:",JSON.stringify(audit.rules.buildLists));
     }
     const end=await ended();
     if(observe&&process.env.STOCK_SCENARIO_REQUIRE_END==="1"){

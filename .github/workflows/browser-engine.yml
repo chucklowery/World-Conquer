@@ -131,6 +131,7 @@ jobs:
           node tools/content/test-first-pass-art.js
           node tools/content/test-cargo-plane-art.js
           node tools/content/test-r05.js
+          node tools/content/test-rules.js
           node tools/content/build.js game/content/manifest.json build/browser-engine/content
           node tools/content/wireframes.js build build/browser-engine/wireframes --representative
           node tools/content/r05.js build build/browser-engine/r05
@@ -330,6 +331,52 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: save-match-audit
+          path: |
+            build/browser-engine/stock-scenario-audit.json
+            build/browser-engine/stock-scenario-log.txt
+            build/browser-engine/stock-scenario-*.png
+          if-no-files-found: warn
+
+  # ADR-0008 decision 8: the same save flow on a pack whose RULES.INI has
+  # one changed Cost (BRIK) and one changed Owner (SBAG, BadGuy only). The
+  # engine must read both back, and the owner change must show in each
+  # faction's build list after the match starts and after the save loads
+  # (owners are re-applied after every roster switch; ADR-0008 addendum).
+  rules-fixture:
+    name: rules-fixture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    needs: wasm-vanillatd
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve built stock engine
+        uses: actions/download-artifact@v4
+        with:
+          name: vanillatd-engine-wasm
+          path: build/browser-engine
+      - name: Retrieve original data pack
+        uses: actions/download-artifact@v4
+        with:
+          name: world-conquer-data-pack
+          path: build/browser-engine/data
+      - name: Install headless Chromium
+        run: |
+          npm --prefix browser/engine install --no-save --no-package-lock playwright@1.56.1
+          npm exec --prefix browser/engine -- playwright install chromium
+          npm exec --prefix browser/engine -- playwright install-deps chromium
+      - name: Change one Cost and one Owner in the pack
+        run: node tools/content/rules.js fixture build/browser-engine/data
+      - name: Save and load with the fixture rules (strict)
+        env:
+          STOCK_SCENARIO_PAGE: vanillatd.html?play
+          STOCK_SCENARIO_SAVE: '1'
+          STOCK_SCENARIO_RULES_FIXTURE: '1'
+        run: node browser/engine/check-stock-scenario.js
+      - name: Publish rules-fixture audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rules-fixture-audit
           path: |
             build/browser-engine/stock-scenario-audit.json
             build/browser-engine/stock-scenario-log.txt

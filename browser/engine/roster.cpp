@@ -27,6 +27,7 @@
 // placed at all (map.cpp Place_Random_Crate).
 #ifdef WC_MINIMUM_ROSTER
 #include "roster.h"
+#include "type_rules.h"
 #include "common/settings.h"
 #include "tiberiandawn/function.h"
 
@@ -145,6 +146,11 @@ void Browser_Set_Roster(bool full)
         for (int i = 0; i < AIRCRAFT_COUNT; i++)
             Set(AircraftTypeClass::As_Reference((AircraftType)i), false);
     }
+#ifdef WC_TYPE_RULES
+    // ADR-0008 addendum (2026-12-03): RULES.INI Owner= after every switch,
+    // so per-faction rosters survive a new match and a load.
+    Browser_Apply_Rule_Owners(full);
+#endif
     printf("[browser-event] roster mode=%s buildable=%d\n", full ? "full" : "minimum", Buildable_Count());
     fflush(stdout);
 }
