@@ -26,9 +26,25 @@ unsigned Browser_Test_Seed();
 // (init.cpp Select_Game), and a player-facing option must do the same.
 int Browser_Test_Difficulty();
 
-// Request 7: true once the test asked computer houses to stop attacking
-// (house.cpp Check_Attack). Always false without --browser-test-hooks.
+class ObjectClass;
+class TechnoClass;
+
+// Request 7: true once the test asked computer houses to hold fire. Always
+// false without --browser-test-hooks.
 bool Browser_Test_Hold_Fire();
+
+// Hold fire: true when `victim` is one of the player's objects and `by`
+// belongs to a computer house. Used by TechnoClass::Can_Fire (no log).
+bool Browser_Test_Spares(TechnoClass const* by, ObjectClass const* victim);
+
+// As Browser_Test_Spares, at the point of harm: `how` is "launch"
+// (TechnoClass::Fire_At, which an infantry firing animation reaches without
+// asking Can_Fire again) or "overrun" (DriveClass::Overrun_Square). Logs
+// `[browser-test] hold-fire spared how= by= house= victim=` (the first 20).
+bool Browser_Test_Spare(TechnoClass const* by, ObjectClass const* victim, const char* how);
+
+// TechnoClass::Fire_At created a projectile (request 8 watches its shooter).
+void Browser_Test_Launched(TechnoClass const* by);
 
 // Applies a pending request between frames; called once per Main_Loop().
 void Browser_Test_Hooks_Frame();

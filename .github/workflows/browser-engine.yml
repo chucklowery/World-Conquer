@@ -295,6 +295,10 @@ jobs:
           # ADR-0010: a full cart unloads in 20 refinery bails, a full
           # harvester in 28 (test hook request 4; raw load steps).
           STOCK_SCENARIO_UNLOAD_CADENCE: '1'
+          # M7a2: hold fire comes on through test hook request 8, which
+          # checks that a firing animation already running launches nothing
+          # at the player.
+          STOCK_SCENARIO_FIRE_PROBE: '1'
         run: node browser/engine/check-stock-scenario.js
       - name: Publish stock-scenario audit
         if: always()
@@ -527,9 +531,9 @@ jobs:
 
   # M6 soak (M4 budget: heap growth over a 10-minute match <= 5%) on the
   # largest map, after the player has built a base. Pushes to vanilla and
-  # manual runs only; it takes about 20 minutes. The computer's attacks are
-  # held (test hook request 7, M7a2), so the ten minutes of match no longer
-  # depend on how slowly the computer wins.
+  # manual runs only; it takes about 20 minutes. The computer's attacks and
+  # fire are held (test hook request 7, M7a2), so the ten minutes of match no
+  # longer depend on how slowly the computer wins.
   soak:
     name: soak
     runs-on: ubuntu-24.04

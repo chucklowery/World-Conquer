@@ -2126,8 +2126,8 @@ FireErrorType TechnoClass::Can_Fire(TARGET target, int which) const
 #ifdef __EMSCRIPTEN__
     // CI only (test hook request 7, hold fire): computer houses do not fire
     // at the human player, so their guards and hunters cannot end a test.
-    if (Browser_Test_Hold_Fire() && object && object->Is_Techno() && !House->IsHuman
-        && ((TechnoClass*)object)->House == PlayerPtr) {
+    // Fire_At checks again at launch, for a firing animation already running.
+    if (Browser_Test_Spares(this, object)) {
         return (FIRE_CANT);
     }
 #endif
@@ -2340,6 +2340,14 @@ BulletClass* TechnoClass::Fire_At(TARGET target, int which)
     **	Fetch the target coordinate for the target specified.
     */
     object = As_Object(target);
+#ifdef __EMSCRIPTEN__
+    // CI only (hold fire): Can_Fire is not asked again once an infantry
+    // firing animation has started (InfantryClass::Can_Fire returns
+    // FIRE_REARM while IsFiring), so the launch itself is checked here.
+    if (Browser_Test_Spare(this, object, "launch")) {
+        return (NULL);
+    }
+#endif
     if (object) {
         target_coord = object->Target_Coord();
     } else {
@@ -2373,6 +2381,9 @@ BulletClass* TechnoClass::Fire_At(TARGET target, int which)
     int firepower = (weapon->Attack > 0) ? ((int)weapon->Attack * House->FirepowerBias) : 0;
     bullet = new BulletClass(weapon->Fires);
     if (bullet) {
+#ifdef __EMSCRIPTEN__
+        Browser_Test_Launched(this);
+#endif
         bullet->Assign_Target(target);
         bullet->Payback = this;
         bullet->Strength = (short)firepower;

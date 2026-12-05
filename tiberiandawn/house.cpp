@@ -5637,7 +5637,7 @@ UrgencyType HouseClass::Check_Attack(void) const
     // assert(Houses.ID(this) == ID);
 
 #ifdef __EMSCRIPTEN__
-    // CI soak only (test hook request 7): the computer stops attacking.
+    // CI only (test hook request 7, hold fire): the computer stops attacking.
     if (Browser_Test_Hold_Fire()) {
         return (URGENCY_NONE);
     }
