@@ -1134,19 +1134,23 @@ async function main(){
       const since=(await logText()).length;
       const res=await page.evaluate(r=>Module._Browser_Test_Request(r),fireProbe?8:7);
       if(res!==1)throw Error("Hold-fire request was refused ("+res+")");
-      await page.waitForFunction(m=>document.getElementById("log").textContent.slice(m).includes("[browser-test] hold-fire on"),
-        since,{timeout:15000});
       if(fireProbe){
+        // Up to five attempts of a few frames each (test_hooks.cpp).
         await page.waitForFunction(m=>/\[browser-test\] fire-probe result=/.test(document.getElementById("log").textContent.slice(m)),
-          since,{timeout:30000});
+          since,{timeout:60000});
         const t=(await logText()).slice(since);
-        const start=t.match(/\[browser-test\] fire-probe start (.*)/),end=t.match(/\[browser-test\] fire-probe result=(\S+)(.*)/);
-        audit.fireProbe={start:start?start[1]:null,result:end[1],detail:end[2].trim(),
+        const starts=(t.match(/\[browser-test\] fire-probe start .*/g)||[]).map(x=>x.replace("[browser-test] fire-probe start ",""));
+        const end=t.match(/\[browser-test\] fire-probe result=(\S+)(.*)/);
+        audit.fireProbe={starts,result:end[1],detail:end[2].trim(),
+          inconclusive:(t.match(/\[browser-test\] fire-probe attempt=.*/g)||[]),
           spared:(t.match(/\[browser-test\] hold-fire spared how=launch .*/g)||[])};
+        if(audit.fireProbe.inconclusive.length)console.log("Fire probe attempts:\n"+audit.fireProbe.inconclusive.join("\n"));
         if(end[1]!=="stopped")throw Error("Fire probe: "+end[0]);
         if(!audit.fireProbe.spared.length)throw Error("Fire probe stopped with no `hold-fire spared how=launch` line");
-        console.log("Fire probe: "+start[1]+"; "+end[0].replace("[browser-test] ",""));
+        console.log("Fire probe: "+starts[starts.length-1]+"; "+end[0].replace("[browser-test] ",""));
       }
+      await page.waitForFunction(m=>document.getElementById("log").textContent.slice(m).includes("[browser-test] hold-fire on"),
+        since,{timeout:15000});
     }
     // KeyBase (H, options.cpp) selects the player's MCV and centres on it;
     // Center_Map applies next frame, so then press Home (KeyHome1) for the

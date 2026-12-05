@@ -54,7 +54,9 @@
 //     objects, then hold fire is switched on, as request 7, before the
 //     launch frame. Logs `fire-probe start`, then `fire-probe result=stopped`
 //     (no projectile), `launched` (hold fire failed) or `inconclusive`, and
-//     removes the rifleman.
+//     removes the rifleman. When the engine ends the shot before its launch
+//     frame (another action replaces the animation), the attempt is logged
+//     with the rifleman's state and a new rifleman tries, up to five.
 //
 // The test then destroys the last building with real units and real input,
 // so the engine's own defeat check, win screen and restart all run.
@@ -76,6 +78,7 @@ bool holdFire = false;
 int sparedLogged = 0;
 // Request 8: the probe rifleman, until its result is logged.
 InfantryClass* probe = nullptr;
+int probeAttempt = 0; // 1-5 while the probe runs
 int probeFrames = 0;
 bool probeStopped = false;
 bool probeLaunched = false;
@@ -250,18 +253,26 @@ TechnoClass* Player_Target()
     return Player_Units(units, 1) ? units[0] : nullptr;
 }
 
-void Fire_Probe()
+HouseClass* Probe_House()
 {
-    const char* reason = nullptr;
-    HouseClass* house = nullptr;
-    for (int h = HOUSE_MULTI1; h <= HOUSE_MULTI6 && !house; h++) {
+    for (int h = HOUSE_MULTI1; h <= HOUSE_MULTI6; h++) {
         HouseClass* candidate = HouseClass::As_Pointer((HousesType)h);
         if (Is_Computer_House(candidate))
-            house = candidate;
+            return candidate;
     }
+    return nullptr;
+}
+
+// Starts one attempt: a new rifleman of the computer begins the engine's own
+// shot (InfantryClass::AI, FIRE_OK) at one of the player's objects. Returns
+// the reason it could not, or nullptr.
+const char* Fire_Probe_Attempt()
+{
+    HouseClass* house = Probe_House();
     TechnoClass* victim = Player_Target();
-    // Next to one of the computer's own objects, away from the player's
-    // units; Fire_At does not check range.
+    // Next to one of the computer's buildings when it has one (its MCV may
+    // be about to deploy), away from the player's units: Fire_At does not
+    // check range. Later attempts start further out.
     TechnoClass* home = nullptr;
     for (int i = 0; i < Buildings.Count() && house && !home; i++) {
         BuildingClass* b = Buildings.Ptr(i);
@@ -273,35 +284,24 @@ void Fire_Probe()
         if (u->IsActive && !u->IsInLimbo && u->House == house)
             home = u;
     }
-    if (holdFire) {
-        reason = "hold-fire-already-on";
-    } else if (probe) {
-        reason = "probe-running";
-    } else if (!house || !home) {
-        reason = "no-computer-house";
-    } else if (!victim) {
-        reason = "no-player-object";
+    if (!house || !home)
+        return "no-computer-house";
+    if (!victim)
+        return "no-player-object";
+    CELL cell = Coord_Cell(home->Center_Coord());
+    CELL out = XY_Cell(Cell_X(cell), Cell_Y(cell) + 3 * (probeAttempt - 1));
+    if (probeAttempt > 1 && Map.In_Radar(out))
+        cell = out;
+    cell = Map.Nearby_Location(cell);
+    InfantryClass* n = new InfantryClass(INFANTRY_E1, house->Class->House);
+    if (!n)
+        return "no-infantry-slot";
+    if (!n->Unlimbo(Cell_Coord(cell), DIR_N)) {
+        delete n;
+        return "no-room";
     }
-    InfantryClass* n = nullptr;
-    if (!reason) {
-        n = new InfantryClass(INFANTRY_E1, house->Class->House);
-        CELL cell = Map.Nearby_Location(Coord_Cell(home->Center_Coord()));
-        if (!n) {
-            reason = "no-infantry-slot";
-        } else if (!n->Unlimbo(Cell_Coord(cell), DIR_N)) {
-            delete n;
-            n = nullptr;
-            reason = "no-room";
-        }
-    }
-    if (reason) {
-        printf("[browser-test] fire-probe result=inconclusive reason=%s\n", reason);
-        fflush(stdout);
-        return;
-    }
-    // The engine's own start of a shot (InfantryClass::AI, FIRE_OK), at a
-    // target it may not shoot once hold fire is on. Sleep keeps the mission
-    // from changing the target; the animation runs whatever the mission.
+    // Sleep keeps the mission from changing the target; the animation runs
+    // whatever the mission.
     n->Assign_Mission(MISSION_SLEEP);
     n->Commence();
     n->Assign_Target(victim->As_Target());
@@ -311,12 +311,40 @@ void Fire_Probe()
     probeFrames = 0;
     probeStopped = false;
     probeLaunched = false;
-    printf("[browser-test] fire-probe start shooter=%s house=%s victim=%s launch-stage=%d\n",
+    printf("[browser-test] fire-probe start attempt=%d shooter=%s house=%s victim=%s cell=%d,%d launch-stage=%d\n",
+           probeAttempt,
            n->Class->IniName,
            house->Class->IniName,
            victim->Class_Of().IniName,
+           Cell_X(cell),
+           Cell_Y(cell),
            (int)n->Class->FireLaunch);
     fflush(stdout);
+    return nullptr;
+}
+
+void Fire_Probe_End(const char* result, const char* reason)
+{
+    printf("[browser-test] fire-probe result=%s attempts=%d frames=%d%s\n", result, probeAttempt, probeFrames, reason);
+    fflush(stdout);
+    probeAttempt = 0;
+}
+
+void Fire_Probe()
+{
+    if (holdFire || probe || probeAttempt) {
+        Fire_Probe_End("inconclusive", holdFire ? " reason=hold-fire-already-on" : " reason=probe-running");
+        return;
+    }
+    probeAttempt = 1;
+    const char* reason = Fire_Probe_Attempt();
+    if (reason) {
+        char text[64];
+        snprintf(text, sizeof(text), " reason=%s", reason);
+        Fire_Probe_End("inconclusive", text);
+        return;
+    }
+    // Hold fire comes on while the animation runs, before its launch frame.
     Hold_Fire_On(" by=fire-probe");
 }
 
@@ -326,23 +354,53 @@ void Fire_Probe_Frame()
         return;
     probeFrames++;
     const bool alive = Probe_Alive();
-    const char* result = probeLaunched ? "launched" : probeStopped ? "stopped" : nullptr;
-    const char* reason = "";
-    if (!result && !alive) {
-        result = "inconclusive";
-        reason = " reason=shooter-gone";
-    } else if (!result && (!probe->IsFiring || probeFrames > 150)) {
-        // The animation ended (or stalled) without reaching Fire_At.
-        result = "inconclusive";
-        reason = probe->IsFiring ? " reason=timeout" : " reason=animation-ended";
-    }
-    if (!result)
+    if (probeLaunched || probeStopped) {
+        Fire_Probe_End(probeLaunched ? "launched" : "stopped", "");
+        if (alive)
+            Remove(probe);
+        probe = nullptr;
         return;
-    printf("[browser-test] fire-probe result=%s frames=%d%s\n", result, probeFrames, reason);
-    fflush(stdout);
-    if (alive)
+    }
+    const char* reason = nullptr;
+    if (!alive) {
+        reason = "shooter-gone";
+    } else if (!probe->IsFiring) {
+        // The engine ended the shot without reaching Fire_At (another action
+        // replaced the animation, damage, or the target went away).
+        reason = "animation-ended";
+    } else if (probeFrames > 150) {
+        reason = "timeout";
+    }
+    if (!reason)
+        return;
+    char text[256];
+    if (alive) {
+        snprintf(text,
+                 sizeof(text),
+                 " reason=%s doing=%d rate=%d stage=%d strength=%d fear=%d prone=%d driving=%d target=%d mission=%d",
+                 reason,
+                 (int)probe->Doing,
+                 probe->Fetch_Rate(),
+                 probe->Fetch_Stage(),
+                 (int)probe->Strength,
+                 (int)probe->Fear,
+                 (int)probe->IsProne,
+                 (int)probe->IsDriving,
+                 (int)Target_Legal(probe->TarCom),
+                 (int)probe->Mission);
         Remove(probe);
+    } else {
+        snprintf(text, sizeof(text), " reason=%s", reason);
+    }
     probe = nullptr;
+    // Each attempt is logged; up to five, then the probe gives up.
+    printf("[browser-test] fire-probe attempt=%d inconclusive frames=%d%s\n", probeAttempt, probeFrames, text);
+    fflush(stdout);
+    const char* again = probeAttempt < 5 ? (probeAttempt++, Fire_Probe_Attempt()) : "attempts-used";
+    if (again) {
+        snprintf(text, sizeof(text), " reason=%s", again);
+        Fire_Probe_End("inconclusive", text);
+    }
 }
 } // namespace
 
