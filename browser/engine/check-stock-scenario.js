@@ -498,7 +498,13 @@ async function settingsMatch(page,{clickGame,screenshot,logText,playerHouse,canv
   await screenshot("settings-right-click");
   await selectAll();
   since=(await logText()).length;
-  await clickGame(120,120,"Left-click: open ground");
+  // Away from the group, which was just sent to (120,120), and from the
+  // yard: a left click on one of the player's own objects is a plain select
+  // and logs nothing (display.cpp logs only a click that would have been an
+  // order). Starting units stand within about four cells of the MCV, which
+  // the view centres on (228,208); PR 87 run 47575369273 failed with a jeep
+  // starting one cell from (120,120).
+  await clickGame(420,330,"Left-click: open ground");
   await waitLog("\\[browser-event\\] left-click (select|deselect)",5000,since);
   const after=(await logText()).slice(since);
   r.leftClick=/left-click (select|deselect)/.exec(after)[1];
