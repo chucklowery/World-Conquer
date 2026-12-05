@@ -172,6 +172,15 @@ and `win-match`.
 **Still to do for the gate:** three green `vanilla` runs after merge (the
 owner's merge; keep the 45-minute limit in `ai-match`).
 
+**Post-merge `vanilla` run 47541895748** (at `562e278`): every job passed
+except WebKit `browser-reach`. The computer killed the player's yard while
+PROC was building, with no `ai-attack` wave logged: its own units (guards
+and new infantry) engaged the player's base, which WebKit reached only on
+the third deploy site. Hold fire stopped new waves only. It now also stops
+computer houses firing at the player (`TechnoClass::Can_Fire`, under
+`__EMSCRIPTEN__`), and `check-stock-scenario.js` asks for it before the
+deploy instead of after.
+
 **Hold fire, checked** ([run 47051676563](https://github.com/chucklowery/World-Conquer/actions/runs/47051676563)
 at `48b67ee`): every regular job passed, including `stock-scenario` and
 `browser-reach` in Firefox and WebKit, which had failed under the tuned

@@ -112,6 +112,7 @@
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #include "function.h"
+#include "browser/engine/test_hooks.h"
 #ifdef __EMSCRIPTEN__
 #include <cstdio>
 #endif
@@ -2121,6 +2122,15 @@ FireErrorType TechnoClass::Can_Fire(TARGET target, int which) const
     }
 
     ObjectClass* object = As_Object(target);
+
+#ifdef __EMSCRIPTEN__
+    // CI only (test hook request 7, hold fire): computer houses do not fire
+    // at the human player, so their guards and hunters cannot end a test.
+    if (Browser_Test_Hold_Fire() && object && object->Is_Techno() && !House->IsHuman
+        && ((TechnoClass*)object)->House == PlayerPtr) {
+        return (FIRE_CANT);
+    }
+#endif
 
     /*
     **	If the object is completely cloaked, then you can't fire on it.

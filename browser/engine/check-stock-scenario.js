@@ -1118,6 +1118,15 @@ async function main(){
     const playerHouse=((await logText()).match(/\[browser-event\] unit name=\S+ house=(\S+)/)||[])[1];
     if(!playerHouse)throw Error("No player units were reported at match start");
     audit.playerHouse=playerHouse;
+    // Hold fire (test hook request 7) before the deploy: a slow deploy must
+    // not give the computer time to attack the player's MCV or yard.
+    if(holdFireMode){
+      const since=(await logText()).length;
+      const res=await page.evaluate(()=>Module._Browser_Test_Request(7));
+      if(res!==1)throw Error("Hold-fire request was refused ("+res+")");
+      await page.waitForFunction(m=>document.getElementById("log").textContent.slice(m).includes("[browser-test] hold-fire on"),
+        since,{timeout:15000});
+    }
     // KeyBase (H, options.cpp) selects the player's MCV and centres on it;
     // Center_Map applies next frame, so then press Home (KeyHome1) for the
     // settled screen position of the selection ([browser-event] centered).
@@ -1244,13 +1253,6 @@ async function main(){
         if(x.ended)soakDone=true;else soakSamples.push(x);
       }catch(e){}
     };
-    if(holdFireMode){
-      const since=(await logText()).length;
-      const res=await page.evaluate(()=>Module._Browser_Test_Request(7));
-      if(res!==1)throw Error("Hold-fire request was refused ("+res+")");
-      await page.waitForFunction(m=>document.getElementById("log").textContent.slice(m).includes("[browser-test] hold-fire on"),
-        since,{timeout:15000});
-    }
     if(soak){await page.evaluate(()=>{window.WCWatchdog.maxStallMs=0;});await soakSample();soakTimer=setInterval(soakSample,30000);if(soakTimer.unref)soakTimer.unref();}
     if(settingsMode)await settingsMatch(page,{clickGame,screenshot,logText,playerHouse,canvas});
     else if(process.env.STOCK_SCENARIO_SAVE==="1")await saveMatch(page,{clickGame,screenshot,logText,playerHouse,canvas});
