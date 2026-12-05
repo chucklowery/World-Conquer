@@ -695,6 +695,15 @@ body.play-view>*:not(#play-view){display:none!important}
       fs.mount(backend, {}, "/game/user");
       await syncUser(true);
       report("[browser-game] user settings restored from IDBFS");
+      // ADR-0008 decision 5: RULES.INI comes from the pack only. Builds before
+      // M7 wrote a default copy here; delete it so it cannot shadow the pack.
+      for (const name of ["RULES.INI", "rules.ini"]) {
+        const file = "/game/user/" + name;
+        if (fs.analyzePath(file).exists) {
+          fs.unlink(file);
+          report("[browser-game] removed stale " + file);
+        }
+      }
       setInterval(() => syncUser(false).catch(error =>
         report("[browser-game] user settings sync: " + error.message, true)), 15000);
       document.addEventListener("visibilitychange", () => {

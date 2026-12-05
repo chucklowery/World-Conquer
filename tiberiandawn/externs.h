@@ -363,8 +363,18 @@ extern unsigned char const RemapNone[256];
 extern unsigned char const RemapGold[256];
 extern unsigned char const RemapRed[256];
 extern unsigned char const RemapLtBlue[256];
-extern WeaponTypeClass const Weapons[WEAPON_COUNT];
-extern WarheadTypeClass const Warheads[WARHEAD_COUNT];
+/*
+**	ADR-0008: the browser build (WC_TYPE_RULES) overrides weapon and warhead
+**	values from RULES.INI, so the tables are writable there; native builds
+**	keep them const.
+*/
+#ifdef WC_TYPE_RULES
+#define WC_TYPE_TABLE_CONST
+#else
+#define WC_TYPE_TABLE_CONST const
+#endif
+extern WeaponTypeClass WC_TYPE_TABLE_CONST Weapons[WEAPON_COUNT];
+extern WarheadTypeClass WC_TYPE_TABLE_CONST Warheads[WARHEAD_COUNT];
 extern char const* SourceName[SOURCE_COUNT];
 extern GroundType const Ground[LAND_COUNT];
 extern TheaterDataType const Theaters[THEATER_COUNT];

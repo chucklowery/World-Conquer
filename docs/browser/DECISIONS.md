@@ -617,6 +617,46 @@ the engine runs the rules; the data pack supplies the numbers.
   `:4812`) and production choices read the same fields.
 - Weapons and warheads become writable globals in the browser build only.
 
+### Addendum (2026-12-03): as implemented in M7a1
+- **Owners survive the roster switch.** `Browser_Set_Roster()` (ADR-0005
+  addendum 2026-12-02) restores the stock `Ownable` on every switch: at
+  start-up, at each new match (`init.cpp` `Select_Game`) and at each load
+  (`save_session.cpp`). Applying `Owner=` once (decision 1) would be undone
+  by the first switch. The reader records each `Owner=` and
+  `Browser_Set_Roster()` calls `Browser_Apply_Rule_Owners()` at the end of
+  every switch, which logs the read-back again. The CI check takes the last
+  logged value of each key.
+- **`Owner=` shapes the minimum roster only.** With the full tech tree
+  switch on (a test mode), the stock faction split stands and `Owner=` is
+  ignored; the match test skips `Owner` read-back in that mode. Recommended
+  default, pending the owner's confirmation at the playtest.
+- **Prerequisites are limited to the first 32 building types.**
+  `TechnoTypeClass::Pre` is a 32-bit field of `STRUCTF_` bits, so a
+  building at index 32 or later (`defines.h` `StructType`) cannot be a
+  prerequisite. The validator rejects one, and the engine logs
+  `rules-error ... reason=not-a-prerequisite-building`.
+- **Unknown sections are caught by the validator only.** `INIClass` cannot
+  list section names, so the engine walks the sections it knows. A
+  misspelt section name fails the pack build, never the match.
+- **Read-back formats.** `Range` is logged in cells, `Verses` as
+  percentages, faction biases to four decimal places, `Cost` from the type's
+  own field (`Raw_Cost()` subtracts the free harvester for the refinery).
+  The CI check compares numbers within the stored precision and lists as
+  sets.
+- **The baseline dump is local only.** `WC_TYPE_RULES_DUMP` (never set in
+  CI or shipped builds) prints `[rules-dump]` lines; it produced the first
+  `RULES.INI` (decision 7).
+- **CI.** Every match job checks the read-back after the deploy
+  (`check-stock-scenario.js`). The `rules-fixture` job runs the save flow
+  on a pack with `[BRIK] Cost=123` and `[SBAG] Owner=BadGuy`
+  (`node tools/content/rules.js fixture`), and checks that only Forge's
+  build list has the sandbags, after the match starts and after the load
+  (`[browser-event] build-list when=start|load`). The fixture updates
+  `pack.json`, so the save ID follows the changed file (decision 5).
+- **Stale copy.** The page deletes `/game/user/RULES.INI` (either case) each
+  time it mounts the user path, not once: deleting a file that is not there
+  costs nothing.
+
 ## ADR-0009: M6 input, tab handling and order scheme in the browser build
 **Status:** Accepted on 2026-12-01 as part of implementing roadmap M6, which
 the owner asked for. ADR-0003 stands: each engine edit below is the smallest

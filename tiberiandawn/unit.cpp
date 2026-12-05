@@ -1684,6 +1684,18 @@ bool UnitClass::Goto_Clear_Spot(void)
 bool UnitClass::Try_To_Deploy(void)
 {
     Validate();
+#ifdef __EMSCRIPTEN__
+    // Test log (M7a2): a deploy order the MCV cannot act on yet (it is still
+    // driving or turning), which otherwise fails without a word.
+    if (*this == UNIT_MCV && PlayerPtr == House && (Target_Legal(NavCom) || IsRotating)) {
+        std::printf("[browser-event] deploy-blocked name=%s cell=%d,%d reason=%s by=- land=-1\n",
+                    Class->IniName,
+                    (int)Cell_X(Coord_Cell(Coord)),
+                    (int)Cell_Y(Coord_Cell(Coord)),
+                    IsRotating ? "rotating" : "moving");
+        std::fflush(stdout);
+    }
+#endif
     if (!Target_Legal(NavCom) && !IsRotating) {
         if (*this == UNIT_MCV) {
 
@@ -1697,6 +1709,32 @@ bool UnitClass::Try_To_Deploy(void)
                 if (PlayerPtr == House) {
                     Speak(VOX_DEPLOY);
                 }
+#ifdef __EMSCRIPTEN__
+                // Test log (M7a2): which footprint cells stopped the deploy and
+                // why, for the CI deploy-site model (browser/engine/deploy-sites.js).
+                if (PlayerPtr == House) {
+                    CELL pos = Coord_Cell(Adjacent_Cell(Center_Coord(), FACING_NW));
+                    short const* offset = BuildingTypeClass::As_Reference(STRUCT_CONST).Occupy_List(true);
+                    while (*offset != REFRESH_EOL) {
+                        CELL cell = pos + *offset++;
+                        bool inside = Map.In_Radar(cell);
+                        if (inside && Map[cell].Is_Generally_Clear()) {
+                            continue;
+                        }
+                        ObjectClass* who = inside ? Map[cell].Cell_Occupier() : NULL;
+                        std::printf("[browser-event] deploy-blocked name=%s cell=%d,%d reason=%s by=%s land=%d\n",
+                                    Class->IniName,
+                                    (int)Cell_X(cell),
+                                    (int)Cell_Y(cell),
+                                    !inside ? "edge"
+                                    : who   ? "occupied"
+                                            : "ground",
+                                    who ? who->Class_Of().IniName : "-",
+                                    inside ? (int)Map[cell].Land_Type() : -1);
+                    }
+                    std::fflush(stdout);
+                }
+#endif
                 Mark(MARK_DOWN);
                 IsDeploying = false;
                 return (false);

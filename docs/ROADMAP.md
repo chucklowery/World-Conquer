@@ -45,22 +45,29 @@ four tracks:
 **Rule:** a feature that already exists in the engine is delivered by
 *configuring or feeding the engine*, not by reimplementing it.
 
-## Current state (2026-12-02)
+## Current state (2026-12-03)
 
 - **Done:** M0 to M4 with evidence; the M5 CI and budget gates; M6's six
   items, with its CI gate evidenced on `vanilla`; 8 of 9 HD items. A full
   skirmish runs on 100% original data with final M5 art, HD sprites and
   sound, in Chromium, Firefox and WebKit, against a computer player that
   builds, harvests, attacks and wins on three original maps. Skirmish
-  saves, browser-safe input, tab pause and a settings panel work. The play
-  site is published to GitHub Pages from `vanilla` after each green run.
-- **Measured** (live site at `f6edad5`): first visit 8.51 MB (budget 15 MB),
-  time to menu 4.8-5.2 s (budget 8 s), repeat visit 0 MB; a 10-minute
-  match stays within 5% heap growth.
+  saves, browser-safe input, tab pause and a settings panel work. After the
+  owner's session (PR #85) the roster has 14 objects, including the comms
+  centre and both walls, and a Settings switch opens the full tech tree for
+  testing. The play site is published to GitHub Pages from `vanilla` after
+  each green run.
+- **Measured** (live site at `6d1f793`): first visit 8.60 MB (budget
+  15 MB), time to menu 5.1-5.6 s (budget 8 s), repeat visit 0 MB, engine
+  memory at the menu 66-79 MB; the soak's match held its heap flat
+  (0.0% growth over 18.5 minutes).
 - **Open:** no outside playtest yet, so the M5 and M6 player gates and the
-  HD sign-off are open. The computer player sometimes turtles and fails to
-  finish an idle opponent within 45 minutes (fix scheduled in M7a). M7 has
-  not started.
+  HD sign-off are open. The computer player still turtles (guard towers
+  are half its base) and can fail to finish an idle opponent within 45
+  minutes: the latest `vanilla` run ended in 10-14 minutes, but the same
+  game code timed out on Long Valley a day earlier. ADR-0008's per-faction
+  ownership must be re-applied after the roster switch PR #85 added. Both
+  are scheduled in M7a, which has not started.
 - **Order of work:** [`docs/milestones/M6-M7-next-steps.md`](milestones/M6-M7-next-steps.md).
 
 ## How milestones work
@@ -549,7 +556,13 @@ adds the AI fix (the computer turtles behind guard towers and sometimes
 cannot finish an idle opponent in 45 minutes; `[AI]` values in
 `RULES.INI`), the Crystal Cart in the baseline, and evidence that the
 difficulty levels differ. The playtest then sets the order of M7b to M7f.
-See [`docs/milestones/M6-M7-next-steps.md`](milestones/M6-M7-next-steps.md).
+See [`docs/milestones/M6-M7-next-steps.md`](milestones/M6-M7-next-steps.md),
+which proposes running M7a as two sessions: M7a1 (rules infrastructure) and
+M7a2 (the AI, the soak and difficulty).
+
+Progress: 2026-12-03 · branch `claude/sweet-wright-fzl4tt` · local (Emscripten 3.1.68, headless Chromium, Playwright) · M7a1: the ADR-0008 reader (`browser/engine/type_rules.cpp`), validator (`tools/content/rules.js`) and baseline `game/content/rules/RULES.INI` (15 roster types, roster weapons and warheads, stock `[AI]` and difficulty values) are in the pack; owners re-applied after every roster switch (ADR-0008 addendum 2026-12-03). Locally the fixture save flow read back `[BRIK] Cost=123` and `[SBAG] Owner=BadGuy` and only Forge's build list had sandbags, at match start and after the load. CI evidence follows the branch's first run. Details: [`M7_SESSION_LOG.md`](browser/M7_SESSION_LOG.md).
+
+Progress: 2026-12-03 · branch `claude/sweet-wright-fzl4tt` · [browser CI 47043053023](https://github.com/chucklowery/World-Conquer/actions/runs/47043053023) (M7a1 jobs incl. `rules-fixture`; stock `[AI]` baseline), [47048951365](https://github.com/chucklowery/World-Conquer/actions/runs/47048951365) (tuned matrix), [47051676563](https://github.com/chucklowery/World-Conquer/actions/runs/47051676563) (hold fire, difficulty) · headless Chromium (Playwright 1.56.1) · M7a2: stock `[AI]` ended 13 of 15 seeded matches within 30 minutes (6.3–35.8); with `AttackInterval=1`, `AttackDelay=2`, `DefenseRatio=.25` 15 of 15 (5.8–13.8, median 9.8) and guard towers fell from half the computer's base to a quarter. Easy, normal and hard computers took 8.4, 9.9 and 12.4 minutes on average. The soak holds the computer's fire. Linux and MinGW green; Windows blocked by libsdl.org downloads. Gate left: three green `vanilla` runs after merge.
 
 - [ ] **Faction identity.** A one-page design note per faction (strengths,
       weaknesses, signature units) in `docs/browser/R05_ORIGINAL_FACTIONS.md`;
