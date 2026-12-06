@@ -41,9 +41,22 @@
 //   request 6 ("release carts"): sleeping carts go back to collecting.
 //   Each logs the units it changed.
 //   request 7 ("hold fire", M7a2): computer houses launch no more attacks
-//     (HouseClass::Check_Attack reports no urgency), so the soak covers its
-//     ten minutes of match whatever the computer builds. Defenders still
-//     fight whatever comes near them. Logs `hold-fire on`.
+//     (HouseClass::Check_Attack reports no urgency) and do not harm the
+//     player: no firing at the player's objects (TechnoClass::Can_Fire), no
+//     projectile launched at them by a firing animation already running
+//     (TechnoClass::Fire_At), and no crushing the player's infantry
+//     (DriveClass::Overrun_Square). The protected tests and the soak then do
+//     not depend on how the computer plays. Splash from shots at anything
+//     else still lands. Logs `hold-fire on`, then `hold-fire spared` for the
+//     first 20 launches and overruns it stopped.
+//   request 8 ("fire probe", hold fire off): a new rifleman of the first
+//     computer house starts its firing animation at one of the player's
+//     objects, then hold fire is switched on, as request 7, before the
+//     launch frame. Logs `fire-probe start`, then `fire-probe result=stopped`
+//     (no projectile), `launched` (hold fire failed) or `inconclusive`, and
+//     removes the rifleman. When the engine ends the shot before its launch
+//     frame (another action replaces the animation), the attempt is logged
+//     with the rifleman's state and a new rifleman tries, up to five.
 //
 // The test then destroys the last building with real units and real input,
 // so the engine's own defeat check, win screen and restart all run.
@@ -60,8 +73,15 @@
 
 namespace {
 bool enabled = false;
-int pending = 0; // 0 none, 1 reduce, 2 show, 3 units, 4-6 unload cadence, 7 hold fire
+int pending = 0; // 0 none, 1 reduce, 2 show, 3 units, 4-6 unload cadence, 7 hold fire, 8 fire probe
 bool holdFire = false;
+int sparedLogged = 0;
+// Request 8: the probe rifleman, until its result is logged.
+InfantryClass* probe = nullptr;
+int probeAttempt = 0; // 1-5 while the probe runs
+int probeFrames = 0;
+bool probeStopped = false;
+bool probeLaunched = false;
 bool reportNextFrame = false;
 bool reportUnitsNextFrame = false;
 BuildingClass* target = nullptr;
@@ -202,9 +222,191 @@ int Player_Units(FootClass** out, int max)
 }
 } // namespace
 
+namespace {
+void Hold_Fire_On(const char* why)
+{
+    holdFire = true;
+    printf("[browser-test] hold-fire on%s\n", why);
+    fflush(stdout);
+}
+
+bool Probe_Alive()
+{
+    if (!probe)
+        return false;
+    for (int i = 0; i < Infantry.Count(); i++) {
+        if (Infantry.Ptr(i) == probe)
+            return probe->IsActive && !probe->IsInLimbo && probe->Strength > 0;
+    }
+    return false;
+}
+
+// The player's first object on the map: a building, else a unit.
+TechnoClass* Player_Target()
+{
+    for (int i = 0; i < Buildings.Count(); i++) {
+        BuildingClass* b = Buildings.Ptr(i);
+        if (b->IsActive && !b->IsInLimbo && b->House == PlayerPtr)
+            return b;
+    }
+    FootClass* units[1];
+    return Player_Units(units, 1) ? units[0] : nullptr;
+}
+
+HouseClass* Probe_House()
+{
+    for (int h = HOUSE_MULTI1; h <= HOUSE_MULTI6; h++) {
+        HouseClass* candidate = HouseClass::As_Pointer((HousesType)h);
+        if (Is_Computer_House(candidate))
+            return candidate;
+    }
+    return nullptr;
+}
+
+// Starts one attempt: a new rifleman of the computer begins the engine's own
+// shot (InfantryClass::AI, FIRE_OK) at one of the player's objects. Returns
+// the reason it could not, or nullptr.
+const char* Fire_Probe_Attempt()
+{
+    HouseClass* house = Probe_House();
+    TechnoClass* victim = Player_Target();
+    // Next to one of the computer's buildings when it has one (its MCV may
+    // be about to deploy), away from the player's units: Fire_At does not
+    // check range. Later attempts start further out.
+    TechnoClass* home = nullptr;
+    for (int i = 0; i < Buildings.Count() && house && !home; i++) {
+        BuildingClass* b = Buildings.Ptr(i);
+        if (b->IsActive && !b->IsInLimbo && b->House == house)
+            home = b;
+    }
+    for (int i = 0; i < Units.Count() && house && !home; i++) {
+        UnitClass* u = Units.Ptr(i);
+        if (u->IsActive && !u->IsInLimbo && u->House == house)
+            home = u;
+    }
+    if (!house || !home)
+        return "no-computer-house";
+    if (!victim)
+        return "no-player-object";
+    CELL cell = Coord_Cell(home->Center_Coord());
+    CELL out = XY_Cell(Cell_X(cell), Cell_Y(cell) + 3 * (probeAttempt - 1));
+    if (probeAttempt > 1 && Map.In_Radar(out))
+        cell = out;
+    cell = Map.Nearby_Location(cell);
+    InfantryClass* n = new InfantryClass(INFANTRY_E1, house->Class->House);
+    if (!n)
+        return "no-infantry-slot";
+    if (!n->Unlimbo(Cell_Coord(cell), DIR_N)) {
+        delete n;
+        return "no-room";
+    }
+    // Sleep keeps the mission from changing the target; the animation runs
+    // whatever the mission.
+    n->Assign_Mission(MISSION_SLEEP);
+    n->Commence();
+    n->Assign_Target(victim->As_Target());
+    n->Do_Action(DO_FIRE_WEAPON);
+    n->IsFiring = true;
+    probe = n;
+    probeFrames = 0;
+    probeStopped = false;
+    probeLaunched = false;
+    printf("[browser-test] fire-probe start attempt=%d shooter=%s house=%s victim=%s cell=%d,%d launch-stage=%d\n",
+           probeAttempt,
+           n->Class->IniName,
+           house->Class->IniName,
+           victim->Class_Of().IniName,
+           Cell_X(cell),
+           Cell_Y(cell),
+           (int)n->Class->FireLaunch);
+    fflush(stdout);
+    return nullptr;
+}
+
+void Fire_Probe_End(const char* result, const char* reason)
+{
+    printf("[browser-test] fire-probe result=%s attempts=%d frames=%d%s\n", result, probeAttempt, probeFrames, reason);
+    fflush(stdout);
+    probeAttempt = 0;
+}
+
+void Fire_Probe()
+{
+    if (holdFire || probe || probeAttempt) {
+        Fire_Probe_End("inconclusive", holdFire ? " reason=hold-fire-already-on" : " reason=probe-running");
+        return;
+    }
+    probeAttempt = 1;
+    const char* reason = Fire_Probe_Attempt();
+    if (reason) {
+        char text[64];
+        snprintf(text, sizeof(text), " reason=%s", reason);
+        Fire_Probe_End("inconclusive", text);
+        return;
+    }
+    // Hold fire comes on while the animation runs, before its launch frame.
+    Hold_Fire_On(" by=fire-probe");
+}
+
+void Fire_Probe_Frame()
+{
+    if (!probe)
+        return;
+    probeFrames++;
+    const bool alive = Probe_Alive();
+    if (probeLaunched || probeStopped) {
+        Fire_Probe_End(probeLaunched ? "launched" : "stopped", "");
+        if (alive)
+            Remove(probe);
+        probe = nullptr;
+        return;
+    }
+    const char* reason = nullptr;
+    if (!alive) {
+        reason = "shooter-gone";
+    } else if (!probe->IsFiring) {
+        // The engine ended the shot without reaching Fire_At (another action
+        // replaced the animation, damage, or the target went away).
+        reason = "animation-ended";
+    } else if (probeFrames > 150) {
+        reason = "timeout";
+    }
+    if (!reason)
+        return;
+    char text[256];
+    if (alive) {
+        snprintf(text,
+                 sizeof(text),
+                 " reason=%s doing=%d rate=%d stage=%d strength=%d fear=%d prone=%d driving=%d target=%d mission=%d",
+                 reason,
+                 (int)probe->Doing,
+                 probe->Fetch_Rate(),
+                 probe->Fetch_Stage(),
+                 (int)probe->Strength,
+                 (int)probe->Fear,
+                 (int)probe->IsProne,
+                 (int)probe->IsDriving,
+                 (int)Target_Legal(probe->TarCom),
+                 (int)probe->Mission);
+        Remove(probe);
+    } else {
+        snprintf(text, sizeof(text), " reason=%s", reason);
+    }
+    probe = nullptr;
+    // Each attempt is logged; up to five, then the probe gives up.
+    printf("[browser-test] fire-probe attempt=%d inconclusive frames=%d%s\n", probeAttempt, probeFrames, text);
+    fflush(stdout);
+    const char* again = probeAttempt < 5 ? (probeAttempt++, Fire_Probe_Attempt()) : "attempts-used";
+    if (again) {
+        snprintf(text, sizeof(text), " reason=%s", again);
+        Fire_Probe_End("inconclusive", text);
+    }
+}
+} // namespace
+
 extern "C" EMSCRIPTEN_KEEPALIVE int Browser_Test_Request(int request)
 {
-    if (!enabled || request < 1 || request > 7)
+    if (!enabled || request < 1 || request > 8)
         return 0;
     pending = request;
     return 1;
@@ -213,6 +415,36 @@ extern "C" EMSCRIPTEN_KEEPALIVE int Browser_Test_Request(int request)
 bool Browser_Test_Hold_Fire()
 {
     return holdFire;
+}
+
+bool Browser_Test_Spares(TechnoClass const* by, ObjectClass const* victim)
+{
+    return holdFire && by && victim && PlayerPtr && !by->House->IsHuman && victim->Is_Techno()
+           && ((TechnoClass const*)victim)->House == PlayerPtr;
+}
+
+bool Browser_Test_Spare(TechnoClass const* by, ObjectClass const* victim, const char* how)
+{
+    if (!Browser_Test_Spares(by, victim))
+        return false;
+    if (by == probe)
+        probeStopped = true;
+    if (sparedLogged < 20) {
+        sparedLogged++;
+        printf("[browser-test] hold-fire spared how=%s by=%s house=%s victim=%s\n",
+               how,
+               by->Class_Of().IniName,
+               by->House->Class->IniName,
+               victim->Class_Of().IniName);
+        fflush(stdout);
+    }
+    return true;
+}
+
+void Browser_Test_Launched(TechnoClass const* by)
+{
+    if (by && by == probe)
+        probeLaunched = true;
 }
 
 static unsigned seed = 0;
@@ -296,6 +528,7 @@ void Browser_Test_Hooks_Frame()
         printf("[browser-event] test-units total=%d visible=%d\n", total, visible);
         fflush(stdout);
     }
+    Fire_Probe_Frame();
     int request = pending;
     pending = 0;
     if (request == 1) {
@@ -320,9 +553,9 @@ void Browser_Test_Hooks_Frame()
         }
         reportUnitsNextFrame = true;
     } else if (request == 7) {
-        holdFire = true;
-        printf("[browser-test] hold-fire on\n");
-        fflush(stdout);
+        Hold_Fire_On("");
+    } else if (request == 8) {
+        Fire_Probe();
     } else if (request >= 4 && request <= 6) {
         int changed = 0;
         for (int i = 0; i < Units.Count(); i++) {

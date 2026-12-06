@@ -498,7 +498,13 @@ async function settingsMatch(page,{clickGame,screenshot,logText,playerHouse,canv
   await screenshot("settings-right-click");
   await selectAll();
   since=(await logText()).length;
-  await clickGame(120,120,"Left-click: open ground");
+  // Away from the group, which was just sent to (120,120), and from the
+  // yard: a left click on one of the player's own objects is a plain select
+  // and logs nothing (display.cpp logs only a click that would have been an
+  // order). Starting units stand within about four cells of the MCV, which
+  // the view centres on (228,208); PR 87 run 47575369273 failed with a jeep
+  // starting one cell from (120,120).
+  await clickGame(420,330,"Left-click: open ground");
   await waitLog("\\[browser-event\\] left-click (select|deselect)",5000,since);
   const after=(await logText()).slice(since);
   r.leftClick=/left-click (select|deselect)/.exec(after)[1];
@@ -967,13 +973,14 @@ async function main(){
     const winMode=process.env.STOCK_SCENARIO_WIN==="1";
     // Init scripts run in order on every navigation; each appends its args.
     const testArgs=[];
-    // M7a2: the computer's attacks are held (hook request 7) in every test
+    // M7a2: the computer's attacks and fire are held (hook request 7) in every test
     // whose subject is not the computer: the player's build, saves, input,
     // settings and the soak. Only the matches that must end (ai-match,
     // ai-matrix) see it attack; win-match strips it with request 1. With the
     // tuned [AI] its first wave can come within three game minutes, which
     // destroyed the player's yard mid-build in WebKit (run 47048951365).
     const holdFireMode=!winMode&&process.env.STOCK_SCENARIO_REQUIRE_END!=="1";
+    const fireProbe=holdFireMode&&process.env.STOCK_SCENARIO_FIRE_PROBE==="1";
     if(winMode||cadenceMode||holdFireMode)testArgs.push("--browser-test-hooks");
     // M7a2: a fixed skirmish seed (STOCK_SCENARIO_SEED, 1-65535) so a match
     // can be replayed; the engine logs the seed of every match either way.
@@ -1118,6 +1125,33 @@ async function main(){
     const playerHouse=((await logText()).match(/\[browser-event\] unit name=\S+ house=(\S+)/)||[])[1];
     if(!playerHouse)throw Error("No player units were reported at match start");
     audit.playerHouse=playerHouse;
+    // Hold fire (test hook request 7) before the deploy: a slow deploy must
+    // not give the computer time to attack the player's MCV or yard.
+    // STOCK_SCENARIO_FIRE_PROBE=1 switches it on with request 8 instead: a
+    // computer rifleman starts firing at the player, hold fire comes on
+    // before the launch frame, and no projectile may leave.
+    if(holdFireMode){
+      const since=(await logText()).length;
+      const res=await page.evaluate(r=>Module._Browser_Test_Request(r),fireProbe?8:7);
+      if(res!==1)throw Error("Hold-fire request was refused ("+res+")");
+      if(fireProbe){
+        // Up to five attempts of a few frames each (test_hooks.cpp).
+        await page.waitForFunction(m=>/\[browser-test\] fire-probe result=/.test(document.getElementById("log").textContent.slice(m)),
+          since,{timeout:60000});
+        const t=(await logText()).slice(since);
+        const starts=(t.match(/\[browser-test\] fire-probe start .*/g)||[]).map(x=>x.replace("[browser-test] fire-probe start ",""));
+        const end=t.match(/\[browser-test\] fire-probe result=(\S+)(.*)/);
+        audit.fireProbe={starts,result:end[1],detail:end[2].trim(),
+          inconclusive:(t.match(/\[browser-test\] fire-probe attempt=.*/g)||[]),
+          spared:(t.match(/\[browser-test\] hold-fire spared how=launch .*/g)||[])};
+        if(audit.fireProbe.inconclusive.length)console.log("Fire probe attempts:\n"+audit.fireProbe.inconclusive.join("\n"));
+        if(end[1]!=="stopped")throw Error("Fire probe: "+end[0]);
+        if(!audit.fireProbe.spared.length)throw Error("Fire probe stopped with no `hold-fire spared how=launch` line");
+        console.log("Fire probe: "+starts[starts.length-1]+"; "+end[0].replace("[browser-test] ",""));
+      }
+      await page.waitForFunction(m=>document.getElementById("log").textContent.slice(m).includes("[browser-test] hold-fire on"),
+        since,{timeout:15000});
+    }
     // KeyBase (H, options.cpp) selects the player's MCV and centres on it;
     // Center_Map applies next frame, so then press Home (KeyHome1) for the
     // settled screen position of the selection ([browser-event] centered).
@@ -1244,13 +1278,6 @@ async function main(){
         if(x.ended)soakDone=true;else soakSamples.push(x);
       }catch(e){}
     };
-    if(holdFireMode){
-      const since=(await logText()).length;
-      const res=await page.evaluate(()=>Module._Browser_Test_Request(7));
-      if(res!==1)throw Error("Hold-fire request was refused ("+res+")");
-      await page.waitForFunction(m=>document.getElementById("log").textContent.slice(m).includes("[browser-test] hold-fire on"),
-        since,{timeout:15000});
-    }
     if(soak){await page.evaluate(()=>{window.WCWatchdog.maxStallMs=0;});await soakSample();soakTimer=setInterval(soakSample,30000);if(soakTimer.unref)soakTimer.unref();}
     if(settingsMode)await settingsMatch(page,{clickGame,screenshot,logText,playerHouse,canvas});
     else if(process.env.STOCK_SCENARIO_SAVE==="1")await saveMatch(page,{clickGame,screenshot,logText,playerHouse,canvas});

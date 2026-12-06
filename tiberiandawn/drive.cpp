@@ -53,6 +53,7 @@
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #include "function.h"
+#include "browser/engine/test_hooks.h"
 
 DriveClass::DriveClass(void)
     : Class(0)
@@ -250,7 +251,12 @@ void DriveClass::Overrun_Square(CELL cell, bool threaten)
             int crushed = false;
             while (object) {
                 if (object->Class_Of().IsCrushable && !House->Is_Ally(object)
-                    && Distance(object->Center_Coord()) < 0x80) {
+                    && Distance(object->Center_Coord()) < 0x80
+#ifdef __EMSCRIPTEN__
+                    // CI only (hold fire): no crushing the player's infantry.
+                    && !Browser_Test_Spare(this, object, "overrun")
+#endif
+                ) {
                     ObjectClass* next = object->Next;
                     crushed = true;
 

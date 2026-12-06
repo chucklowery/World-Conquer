@@ -172,6 +172,35 @@ and `win-match`.
 **Still to do for the gate:** three green `vanilla` runs after merge (the
 owner's merge; keep the 45-minute limit in `ai-match`).
 
+**Post-merge `vanilla` run 47541895748** (at `562e278`): every job passed
+except WebKit `browser-reach`, which failed during refinery placement: the
+log shows `ready name=PROC`, then the placement clicks, then the yard
+destroyed, with no `ai-attack` wave logged. The computer's own units
+(guards and new infantry) engaged the player's base, which WebKit reached
+only on the third deploy site. Manual run 47544798466 at the same commit
+failed the same way in Firefox (yard destroyed while placing PYLE). Hold
+fire stopped new waves only. `check-stock-scenario.js` now asks for it
+before the deploy instead of after, and in test mode it also stops every
+way the computer harmed the player in these runs (all under
+`__EMSCRIPTEN__`, only with `--browser-test-hooks`):
+
+- firing at the player's objects (`TechnoClass::Can_Fire`);
+- launching at them from a firing animation that started before hold fire
+  (`TechnoClass::Fire_At`: `InfantryClass::Can_Fire` returns `FIRE_REARM`
+  while `IsFiring`, and the animation calls `Fire_At` directly);
+- crushing the player's infantry (`DriveClass::Overrun_Square`). The
+  passing WebKit run on the branch (47545999379) still lost three player
+  riflemen to the computer after hold fire, the first right after
+  `SQUISH2.AUD`, which the overrun plays before recording the kill.
+
+Each stop logs `[browser-test] hold-fire spared how=launch|overrun`. Test
+hook request 8 (fire probe) checks the launch case deterministically: a
+new computer rifleman starts firing at the player, hold fire comes on
+before the launch frame, and the probe reports `stopped` or `launched`.
+`stock-scenario` runs it (`STOCK_SCENARIO_FIRE_PROBE=1`). Locally on
+`SCM94EA` it reported `stopped`, and `launched` with the `Fire_At` check
+removed.
+
 **Hold fire, checked** ([run 47051676563](https://github.com/chucklowery/World-Conquer/actions/runs/47051676563)
 at `48b67ee`): every regular job passed, including `stock-scenario` and
 `browser-reach` in Firefox and WebKit, which had failed under the tuned
